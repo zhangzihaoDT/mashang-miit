@@ -38,3 +38,23 @@
   vehicle_tax_batch: 90
   scan_file: scan_batch_411.md
   tax_file: 车型清单_第90批车船税.json
+
+412:
+  notice_date: 2026-10-16
+  archive_date: 2026-10-16
+  notice_url: https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2026/art_ec785d818a604ccd9618b73d4f13f062.html
+  page_id: 16020d9000724867b6348813f902e0ef
+  index: xcpgs412156gfgy
+  vehicle_tax_batch: 91
+  scan_file: scan_batch_412.md
+  tax_file: 车型清单_第91批车船税.json
+
+413:
+  notice_date: 2026-11-03
+  archive_date: 2026-11-06
+  notice_url: https://www.miit.gov.cn/zwgk/wjgs/art/2026/art_f976405d38fa478488da0dd03e976ff2.html
+  page_id: e1c3ce2bccc24de6b75c9758318a2d94
+  index: xcpgs413dwe24w2
+  vehicle_tax_batch: 92
+  scan_file: scan_batch_413.md
+  tax_file: 车型清单_第92批车船税.json

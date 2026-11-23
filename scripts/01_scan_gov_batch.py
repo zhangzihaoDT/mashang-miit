@@ -384,9 +384,11 @@ def update_batch_index(batch: str):
     from miit_paths import load_batches  # noqa: E402
     cfg = load_batches().get(str(batch))
     if cfg:
-        notice_date = cfg.get("notice_date", "")
-        notice_url = (f"https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2026/"
-                      f"art_{cfg.get('page_id', '')}.html") if cfg.get("page_id") else cfg.get("notice_url", "")
+        notice_date = str(cfg.get("notice_date", ""))
+        notice_url = cfg.get("notice_url", "")
+        if not notice_url and cfg.get("page_id"):
+            notice_url = (f"https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2026/"
+                          f"art_{cfg['page_id']}.html")
         tax_batch = cfg.get("vehicle_tax_batch", "")
         tax_link = (f"[车船税第{tax_batch}批](../data/vehicle_tax/车型清单_第{tax_batch}批车船税.md)"
                     if tax_batch else "")

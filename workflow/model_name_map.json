@@ -111,6 +111,91 @@
       "name": "理想MegaHome",
       "confidence": "medium",
       "note": "5355mm/3300/7座 纯电 MPV，用户提供映射，2026-09-09，待确认"
+    },
+    "CC6520DG21HABEV": {
+      "name": "V8X",
+      "confidence": "medium",
+      "note": "用户提供映射，2026-10-16，V8X 纯电版（5125/5180×2025×1821，轴距3050），与车船税第91批通用名 V8X 一致，待确认"
+    },
+    "CC6520DH20BHEV": {
+      "name": "V8X",
+      "confidence": "medium",
+      "note": "用户提供映射，2026-10-16，V8X HEV（5205×2025×1825，轴距3050），与车船税第91批通用名 V8X 一致，待确认"
+    },
+    "CC6520DH21HABEV": {
+      "name": "V9X",
+      "confidence": "medium",
+      "note": "用户提供映射，2026-10-16，V9X 纯电版（5205/5245×2025×1825，轴距3050），待确认"
+    },
+    "CC6530DC21CHEV": {
+      "name": "V9X",
+      "confidence": "medium",
+      "note": "用户提供映射，2026-10-16，V9X HEV（5299×2025×1825，轴距3150），与已入库 CC6530DC21HABEV=V9X 同尺寸，待确认"
+    },
+    "SQR6500BEVEHYC": {
+      "name": "智界R7",
+      "confidence": "medium",
+      "note": "4982/1981/1634，轴距2950，5座，与智界R7（4956/2950）吻合；用户提供映射，2026-10-16，待确认"
+    },
+    "SQR6500BEVEHYA": {
+      "name": "智界R7",
+      "confidence": "medium",
+      "note": "4982/1981/1634，轴距2950，5座，与智界R7（4956/2950）吻合；用户提供映射，2026-10-16，待确认"
+    },
+    "CSA6516BBEV1": {
+      "name": "尚界Z9",
+      "confidence": "medium",
+      "note": "5139/2005/1776，轴距3086，5座 纯电 SUV；用户提供映射，2026-10-16，待确认"
+    },
+    "CSA6516BBEV2": {
+      "name": "尚界Z9",
+      "confidence": "medium",
+      "note": "5139/2005/1776，轴距3086，5/6座 纯电 SUV；用户提供映射，2026-10-16，待确认"
+    },
+    "DFM6531S5F0BEV": {
+      "name": "奕境X9",
+      "confidence": "medium",
+      "note": "5301/2015/1820，轴距3120，6座 纯电 SUV；用户提供映射，2026-10-16，待确认"
+    },
+    "DFM6531S5F1BEV": {
+      "name": "奕境X9",
+      "confidence": "medium",
+      "note": "5301/2015/1805，轴距3120，6座 纯电 SUV；用户提供映射，2026-10-16，待确认"
+    },
+    "QCJ6520APBEV2": {
+      "name": "腾势 N8L",
+      "confidence": "medium",
+      "note": "第413批，用户提供基码 QCJ6520AP，2026-11-06"
+    },
+    "QCJ6530ABBEV1": {
+      "name": "腾势 N9",
+      "confidence": "medium",
+      "note": "第413批，用户提供基码 QCJ6530AB，2026-11-06"
+    },
+    "QCJ6530ABBEV2": {
+      "name": "腾势 N9",
+      "confidence": "medium",
+      "note": "第413批，用户提供基码 QCJ6530AB，2026-11-06"
+    },
+    "CC6511DQ22BHEV": {
+      "name": "魏牌第二代蓝山（五座版）",
+      "confidence": "medium",
+      "note": "第413批，用户提供基码 CC6511DQ22B，公示详情载客 5 人，2026-11-06"
+    },
+    "NHQ7002BEVED": {
+      "name": "小鹏 P7",
+      "confidence": "medium",
+      "note": "第413批，用户提供完整型号，2026-11-06"
+    },
+    "MR7003BEV101": {
+      "name": "极氪 001",
+      "confidence": "medium",
+      "note": "第413批，用户提供完整型号，2026-11-06"
+    },
+    "FZ6450BEVB10P": {
+      "name": "零跑 B10",
+      "confidence": "medium",
+      "note": "第413批，用户提供完整型号，2026-11-06"
     }
   }
 }
