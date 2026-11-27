@@ -107,17 +107,19 @@ def test_passenger_param_coverage():
     assert total_with_param > 0, "401-408 NEV passenger 全部无 battery/range 参数"
 
 
-def test_07_rebuild_idempotent():
-    """07 重建后 product_master byte-identical。"""
-    pm_path = VEHICLE_PARAMETERS_DIR / "product_master.csv"
-    before = pm_path.read_text(encoding="utf-8")
-    r = subprocess.run(
-        [sys.executable, str(MIIT / "scripts" / "06_build_vehicle_dataset.py")],
-        capture_output=True, text=True,
-    )
-    assert r.returncode == 0, f"07 rebuild failed:\n{r.stderr[:300]}"
-    after = pm_path.read_text(encoding="utf-8")
-    assert before == after, "product_master byte 不一致（非幂等）"
+def test_07_rebuild_idempotent(tmp_path):
+    """隔离重建两次，校验两张数据表的 CSV 与 JSON。"""
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    for out in (first, second):
+        r = subprocess.run(
+            [sys.executable, str(MIIT / "scripts" / "06_build_vehicle_dataset.py"),
+             "--output-dir", str(out)],
+            capture_output=True, text=True,
+        )
+        assert r.returncode == 0, f"重建失败：{r.stderr[:300]}"
+    for name in ("product_master.csv", "product_master.json", "vehicle_parameter.csv", "vehicle_parameter.json"):
+        assert (first / name).read_bytes() == (second / name).read_bytes(), name
 
 
 def test_tax_purchase_parsed():

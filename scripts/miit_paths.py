@@ -7,6 +7,8 @@ data/ 二级目录按内容直白命名；所有脚本平铺在 scripts/，只�
 """
 
 import functools
+import os
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -108,6 +110,11 @@ def raw_html_path(batch: str, model_code: str) -> Path:
     return RAW_HTML_DIR / f"{batch}_{model_code}.html"
 
 
+def gov_batch_dir(batch: str) -> Path:
+    """Gov 公示正文、附件页面和分页响应。"""
+    return RAW_HTML_DIR / f"batch_{batch}"
+
+
 def fetch_status_path(batch: str) -> Path:
     """P2 抓取 checkpoint 文件。"""
     return FETCH_STATUS_DIR / f"fetch_status_{batch}.json"
@@ -125,6 +132,21 @@ def miit_formal_batch_dir(batch: str) -> Path:
 def ensure_dir(p: Path) -> Path:
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def write_atomic(path: Path, content: str | bytes) -> None:
+    """Publish a complete file in its destination directory."""
+    payload = content.encode("utf-8") if isinstance(content, str) else content
+    with tempfile.NamedTemporaryFile(dir=ensure_dir(path.parent), delete=False) as handle:
+        tmp = Path(handle.name)
+        try:
+            handle.write(payload)
+            handle.close()
+            if path.exists():
+                tmp.chmod(path.stat().st_mode & 0o777)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 # ── 批次配置（唯一来源 workflow/batches.yaml）──────────────────────

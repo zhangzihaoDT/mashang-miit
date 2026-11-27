@@ -13,9 +13,10 @@
 #   make miit-report BATCH=410    P9 分类报告
 #   make miit-run BATCH=410       一键 01→09
 #
-# 说明：P3 车船税补充为手动步骤（附件需人工下载/转换），见 workflow/commands.md
+# 新批次从工信部正文开始：make miit-run NOTICE_URL='...'
 
 BATCH ?= 410
+export NOTICE_URL BATCH
 MIIT_ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 # 优先使用本仓库独立 venv；否则回退系统 python3
 PY ?= $(if $(wildcard $(MIIT_ROOT)/.venv/bin/python),$(MIIT_ROOT)/.venv/bin/python,python3)
@@ -54,8 +55,18 @@ miit-eidc-tax:
 miit-report:
 	$(PY) $(MIIT_ROOT)/scripts/09_generate_category_report.py --batch $(BATCH) --all --output-dir batch_$(BATCH)/category_report
 
-miit-run: miit-scan miit-archive miit-build miit-dataset miit-report
+ifneq ($(strip $(NOTICE_URL)),)
+miit-run:
+	$(PY) $(MIIT_ROOT)/scripts/00_run_gov_batch.py --notice-url "$$NOTICE_URL" $(if $(filter command line,$(origin BATCH)),--batch "$$BATCH")
+else
+miit-run:
+	$(MAKE) miit-scan BATCH=$(BATCH)
+	$(MAKE) miit-archive BATCH=$(BATCH)
+	$(MAKE) miit-build BATCH=$(BATCH)
+	$(MAKE) miit-report BATCH=$(BATCH)
+	$(MAKE) miit-dataset BATCH=$(BATCH)
 	@echo "Batch $(BATCH) done. 报告见 reports/batch_$(BATCH)/"
+endif
 
 test:
 	$(PY) -m pytest $(MIIT_ROOT)/scripts/tests -q

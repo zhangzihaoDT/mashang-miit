@@ -10,6 +10,7 @@ from pathlib import Path
 MIIT = Path(__file__).resolve().parents[2]
 
 ENTRY_POINTS = [
+    "scripts/00_run_gov_batch.py",
     "scripts/01_scan_gov_batch.py",
     "scripts/02_archive_gov_vehicle_details.py",
     "scripts/03_fetch_eidc_batch.py",

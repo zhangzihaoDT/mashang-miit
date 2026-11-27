@@ -183,6 +183,7 @@ def generate_brand_section_html(brand_name: str, tax_index: dict, name_map: dict
 
         # Photos: 2 from primary variant
         primary = members[0]
+        photo_model = f" · {primary['model_id']}" if len(members) > 1 else ""
         img_rows = ""
         for view in IMAGE_VIEWS:
             p = primary["photo_dir"] / view
@@ -190,7 +191,7 @@ def generate_brand_section_html(brand_name: str, tax_index: dict, name_map: dict
                 img_rows += f"""
           <div class="photo-card">
             <div class="photo"><img src="{img_to_b64(p)}" alt="{view}"></div>
-            <div class="label">{view.replace('.jpg','')}</div>
+            <div class="label">{view.replace('.jpg','')}{photo_model}</div>
           </div>"""
 
         model_ids_list = ", ".join(m["model_id"] for m in members)
@@ -198,7 +199,7 @@ def generate_brand_section_html(brand_name: str, tax_index: dict, name_map: dict
     <div class="model-group">
       <div class="model-group-header">
         {g['group_name']}
-        <span class="variant-badge">{g['variant_count']} 款配置</span>
+        <span class="variant-badge">{g['variant_count']} 个申报型号</span>
         <span class="model-ids">{model_ids_list}</span>
       </div>
       <div class="photo-section">{img_rows}</div>
@@ -209,7 +210,7 @@ def generate_brand_section_html(brand_name: str, tax_index: dict, name_map: dict
     <div class="brand-section">
       <div class="brand-section-title" id="{brand_name}">
         {brand_name}
-        <span class="brand-count">{total_models} 款车型 · {len(groups)} 个车型组</span>
+        <span class="brand-count">{total_models} 个申报型号 · {len(groups)} 个车型组</span>
       </div>
       {groups_html}
     </div>"""
@@ -253,7 +254,7 @@ def generate_category_html(category: str, tax_path: Path, output_dir: Path, dry_
 <div class="container">
   <div class="header">
     <h1>{category}</h1>
-    <div class="subtitle">{BATCH} · 共 {active_brands} 个品牌 · {total_models} 款车型 · {total_groups} 个车型组</div>
+    <div class="subtitle">{BATCH} · 共 {active_brands} 个品牌 · {total_models} 个申报型号 · {total_groups} 个车型组</div>
   </div>
   <div class="brand-nav">{nav_links}</div>
   {sections}

@@ -61,11 +61,12 @@ MIIT/
 
 | 脚本 | 管线 | 说明 |
 |------|------|------|
+| `00_run_gov_batch.py` | Gov 公示入口 | 从官方公示正文发现批次、附件和分页入口，归档、核验并生成下游产物 |
 | `01_scan_gov_batch.py` | SOURCE | Gov 品牌搜索 + 简报（scan 快照 + scan_report.html） |
 | `02_archive_gov_vehicle_details.py` | SOURCE | Gov 车型详情归档（可恢复：失败分类 + checkpoint + retry） |
 | `03_fetch_eidc_batch.py` | SOURCE | EIDC 公告抓取/解析/归档（fresh，401-408；confirmed fallback） |
 | `03_fetch_miit_formal_batch.py` | SOURCE | MIIT 正式公告抓取/解析/归档（`/jgsj/zbys/wjfb/`，confirmed 主源） |
-| `04_parse_vehicle_tax.py` | ENRICHMENT | 车船税 doc/txt → json/md |
+| `04_parse_vehicle_tax.py` | ENRICHMENT | 车船税 Word 表格 → JSON/Markdown，兼容历史 TXT |
 | `05_parse_purchase_tax.py` | ENRICHMENT | 购置税 doc/txt → json/md |
 | `06_build_vehicle_dataset.py` | CANONICAL | **canonical 唯一入口**（product_master / vehicle_parameter，passenger scope；proposed→confirmed merge） |
 | `07_build_wide_table.py` | DERIVED | 参数宽表 csv/md |
@@ -126,20 +127,30 @@ product_master/parameter   wide_table
 
 ## 批次处理流程
 
+从工信部公示正文开始执行 `make miit-run NOTICE_URL='...'`。公示数据进入 `proposed`，正式公告仍由独立入口处理。详见[命令速查](commands.md)。
+
 | 步骤 | 命令 | 前置条件 | 产出 |
 |------|------|----------|------|
-| 0. 登记批次 | 编辑 `workflow/batches.yaml` | 公告页发布 | page_id / index / 车船税批次 / 文件名 |
+| 0. 发现和归档公示 | `scripts/00_run_gov_batch.py --notice-url '...' --prepare-only` | 工信部公示页 | 批次配置、全量清单、分页响应和运行摘要 |
 | 1. 搜索 | `python3 MIIT/scripts/01_scan_gov_batch.py --batch 410` | `batches.yaml` + `brand_watchlist.yaml` | `data/search_results/scan_batch_410.md` + `reports/batch_410/scan_report.html` |
 | 2. 归档 | `python3 MIIT/scripts/02_archive_gov_vehicle_details.py --batch 410 --all-missing` | scan 中有 `detail_url` | `data/vehicle_details/*.md` + `data/vehicle_photos/` |
-| 3. 补充 | `python3 MIIT/scripts/04_parse_vehicle_tax.py`（+ 前置 doc 下载/转换） | 批次页附件 `.doc` | `data/vehicle_tax/车型清单_第89批车船税.json` |
+| 3. 补充 | 入口自动下载并调用 `scripts/04_parse_vehicle_tax.py` | 公示附件 `.doc` / `.docx` | 车船税原始 Word 和结构化目录 |
 | 4. 宽表 | `python3 MIIT/scripts/07_build_wide_table.py --batch 410` | 归档目录 + 车船税 JSON | `data/wide_tables/wide_table_410.csv` |
 | 4.5. 统一Dataset | `python3 MIIT/scripts/06_build_vehicle_dataset.py` | 全部批次归档 + 车船税 | `data/vehicle_parameters/product_master.{csv,json}` + `vehicle_parameter.{csv,json}` |
 | 5. 报告 | `python3 MIIT/scripts/09_generate_category_report.py --batch 410 --all --output-dir batch_410/category_report` | 归档目录 + 车船税 JSON | `reports/batch_410/category_report/` |
 
-> Step 1 和 Step 2 可跨越执行——搜索后先用 `--brand` 归档特定品牌，不需要等全量搜索完毕。Step 3 依赖批次附件发布（通常比公告晚 3-5 天），可以滞后执行；报告在 Step 3 之前可生成，但不含电池容量/续航/通用名称等车船税字段。
+> 公示链接入口自动登记 `workflow/batches.yaml`。正文声明车船税目录而附件暂缺时，记录 `tax_pending`，下次继续。同批可独立执行单品牌归档或生成已有数据的报告。
 
-> **批次配置唯一来源是 `workflow/batches.yaml`**（页面 page_id / index、公示与归档日期、车船税批次、scan/tax 文件名），
-> 脚本通过 `miit_paths.get_batch_config(batch)` 读取，不再各自写死。新批次只需在 `batches.yaml` 登记一行。
+### 第 414 批复盘与校验
+
+| 卡点 | 管线处理 |
+| --- | --- |
+| 正文与数据页使用不同链接，批次、iframe、pageId 和企业分组需要手工找 | 从正文附件和页面组件发现来源，并保存原始页面及各组响应 |
+| 品牌搜索每页默认 20 条，零跑首屏正好 20 条。高速翻页曾遇到 403 | 每页请求 100 条并校验实际页长、页码、总数和明细唯一性。完整页落盘，429/超时有限退避，403 停止后从缺页继续 |
+| 变更扩展正文是 6,541 条，清单实际是 6,711 条 | 同时记录正文变更数和 170 条整改，核对页面总数 |
+| Word 平铺文本丢失合并信息，曾把 7 个数值空格继承为上一行 | 读取 Word 单元格，只沿明确的纵向合并继承，校验列宽、型号和连续序号 |
+| 车型照片相近，按位置归档且下载失败仍可能报成功 | 按原图视角归档并验证文件。根据原始详情核对申报型号。缺图进入失败队列，复跑补缺失或无效文件 |
+| 步骤可并行先后失序，验证曾直接重写正式数据 | 公示入口串行执行。归档成功后隔离生成下游产物，核对两表主键和历史覆盖。幂等测试比较临时输出 |
 
 ## 管线 01：Gov 品牌搜索 + 简报
 
@@ -159,6 +170,7 @@ python3 MIIT/scripts/01_scan_gov_batch.py --open                    # 生成后�
 ### 关键细节
 
 - 搜索 API：`/api-gateway/jpaas-publish-server/front/page/build/unit`（miit_gov_search.py）
+- 全量新产品清单核验通过后，在本地按产品商标和企业名称匹配关注品牌。同一完整型号若对应多个详情页，暂停归档以保留可追溯身份。
 - 参数通过 `paramJson` 传递，需紧凑 JSON 序列化（`separators=(",", ":")`）
 - 需设置 Referer / X-Requested-With / User-Agent 三头，否则 403
 - 响应 `data.html` 为 HTML 片段，用正则从 `<td>` 提取字段
@@ -191,7 +203,7 @@ data/fetch_status/fetch_status_{batch}.json ← checkpoint
 
 | 状态 | 含义 | 处理 |
 |------|------|------|
-| `SUCCESS` | 成功拿到数据 | 写入归档 |
+| `SUCCESS` | 原始页、车型详情和约定视角的照片已齐备 | 写入归档 |
 | `NOT_FOUND` | 明确确认页面/车型不存在（404） | 记录，不再重试 |
 | `TRANSIENT_ERROR` | timeout / 502/503 / connection reset | 有限重试，耗尽后进 retry 队列 |
 | `BLOCKED` | 403 / 429 / 验证码 / 风控 | 记录，需人工介入 |
@@ -204,7 +216,7 @@ data/fetch_status/fetch_status_{batch}.json ← checkpoint
 
 - `max_retries=3`（`--retries` 可调）
 - `backoff = 2 ** attempt + random_jitter`（约 2s → 4s → 8s + 抖动）
-- 重试耗尽即记录 `deferred_retry` 跳过，继续下一款——**快速失败、跳过、整批推进**
+- 瞬态错误耗尽重试后记录并继续下一条。遇到访问限制时保存进度并停止。本轮存在失败时，归档命令返回失败并暂停下游发布。
 
 #### 3. 网络参数（政府站点保守设置）
 
@@ -221,13 +233,12 @@ data/fetch_status/fetch_status_{batch}.json ← checkpoint
     "data_status": "STALE", "action": "deferred_retry"}}
   ```
 - `--retry-failed`：只补抓 `TRANSIENT_ERROR / BLOCKED` 车型
-- Ctrl-C 中断也会落盘，可用 `--retry-failed` 继续
+- Ctrl-C 中断也会落盘。重跑公示入口或用 `--all-missing` 补齐尚未访问的车型。
 - `data_status`: `FRESH`（本次成功）/ `STALE`（历史成功+本次失败）/ `MISSING`
 
 #### 5. 不污染正式数据（保鲜原则）
 
-- `vehicle_details/*.md` 只在解析成功后写入；失败不删除旧数据
-- 原始页面缓存到 `data/raw_html/`，网络失败时可从缓存恢复解析（`--no-cache` 关闭）
+- `vehicle_details/*.md` 在详情和约定照片均通过检查后发布。原始页面缓存到 `data/raw_html/`，复跑优先复用，`--no-cache` 可主动核对官网详情。
 - 失败时输出 `data_status=STALE + last_success`，标记 freshness
 
 #### 6. 汇总日志
@@ -437,11 +448,10 @@ reports/batch_410/category_report/
 
 通过 `group_models()` 将同一车型的不同配置变体合并到一个卡片中，**名称优先级**：
 
-1. 车船税 `通用名称`（如"问界M8"、"猛士X700"）
+1. 车船税 `通用名称`（逗号分隔时取第一个名称）
 2. `model_name_map.json` 本地映射（车船税缺失车型的命名补充）
-3. 纯电/插混同 base ID 的共享通用名称
-4. 逗号分隔的多名称取第一个（如 "V25,V25S" → "V25"）
-5. 最终 fallback 到型号 base ID
+3. 仅移除型号末尾的动力类型标记及随后纯数字的版本号，保留型号中的其余字母和数字。相同基码只有一个已知名称时才共享该名称。
+4. 基码没有已知名称时使用基码。有多个已知名称时，未命名车型使用完整申报型号。
 
 ### 车型名称映射（workflow/model_name_map.json）
 
@@ -551,4 +561,3 @@ reports/batch_410/category_report/
 - 报告模板可配置（商用车 vs 乘用车）
 - 纯电车型容量/续航：接入减免车辆购置税的新能源汽车车型目录
 - `model_name_map.json` 自动更新（公示后跟踪媒体报道自动补充命名）
-- 自动发现 pageId；接入 EIDC 双源（未来 `data/eidc/`）

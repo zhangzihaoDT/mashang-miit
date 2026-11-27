@@ -2,7 +2,7 @@
 """
 MIIT 公告品牌搜索工具
 
-从 config/brand_watchlist.yaml 读取品牌列表，
+从 workflow/brand_watchlist.yaml 读取品牌列表，
 在指定批次的 MIIT 新产品公示中搜索各品牌的新车申报信息。
 
 用法:
@@ -16,19 +16,26 @@ MIIT 公告品牌搜索工具
 
 import argparse
 import json
+import re
 import time
-import sys
-from pathlib import Path
-from urllib.parse import urlencode, quote
+from html import unescape
 
 import requests
 import yaml
 
-from miit_paths import WATCHLIST_PATH, DEFAULT_BATCH, get_batch_config  # noqa: E402
+from miit_paths import DEFAULT_BATCH, WATCHLIST_PATH, gov_batch_dir, load_batches, write_atomic
 
 # ── MIIT API 配置 ──────────────────────────────────────────────────
 MIIT_API = "https://www.miit.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit"
-# 批次 page_id / index 统一维护在 config/batches.yaml，见 miit_paths.get_batch_config
+# 批次 page_id / index 统一维护在 workflow/batches.yaml。
+
+GOV_BASE = "https://www.miit.gov.cn"
+USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+              "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36")
+PAGE_SIZE = 100
+PAGE_INFO = re.compile(
+    r"""\{rows:\s*["'](\d+)["'],\s*count:\s*["'](\d+)["'],\s*pageNo:\s*["'](\d+)["']"""
+)
 
 BASE_PARAMS_TEMPLATE = {
     "webId": "b3eba6883f9240e2b51025f690afbae8",
@@ -59,82 +66,118 @@ def load_watchlist():
     return {"brands": brands, "watchlist_name": "MIIT 公告关注品牌清单"}
 
 
-def build_headers(batch: str) -> dict:
-    cfg = get_batch_config(batch)
-    return {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                      "AppleWebKit/537.36 (KHTML, like Gecko) "
-                      "Chrome/150.0.0.0 Safari/537.36",
-        "Referer": f"https://www.miit.gov.cn/datainfo/dljdclscqyjcpgg/"
-                   f"{cfg['index']}/index.html",
-        "X-Requested-With": "XMLHttpRequest",
-        "Accept": "*/*",
-        "sec-ch-ua": '"Not;A=Brand";v="8", "Chromium";v="150", "Google Chrome";v="150"',
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": '"macOS"',
-    }
+def batch_index_url(batch: str) -> str:
+    cfg = load_batches().get(batch)
+    if not cfg:
+        raise ValueError(f"批次 {batch} 未登记，请先提供工信部公示链接")
+    return f"{GOV_BASE}/datainfo/dljdclscqyjcpgg/{cfg['index']}/index.html"
 
 
-# Shared session for cookie persistence
 SESSION = requests.Session()
 
 
-def _prime_session(batch: str):
-    cfg = get_batch_config(batch)
-    SESSION.headers.update(build_headers(batch))
-    try:
-        SESSION.get(
-            f"https://www.miit.gov.cn/datainfo/dljdclscqyjcpgg/"
-            f"{cfg['index']}/index.html",
-            timeout=15,
-        )
-    except Exception:
-        pass  # non-fatal; the page visit is just for cookie priming
+def get_official(session, url: str, referer: str, *, params=None, ajax=False, timeout=(10, 30)):
+    """Bounded retries for transient errors. Leave access restrictions to an explicit resume."""
+    headers = {"User-Agent": USER_AGENT, "Referer": referer}
+    if ajax:
+        headers["X-Requested-With"] = "XMLHttpRequest"
+    for attempt in range(3):
+        try:
+            response = session.get(url, params=params, headers=headers, timeout=timeout)
+            response.raise_for_status()
+            if "html" in response.headers.get("Content-Type", "").lower() and any(
+                word in response.text[:2000] for word in ("安全验证", "访问验证", "请输入验证码")
+            ):
+                raise ValueError(f"工信部要求访问验证：{url}")
+            return response
+        except requests.HTTPError as exc:
+            status = exc.response.status_code
+            if status != 429 and not 500 <= status < 600:
+                raise
+            retry_after = exc.response.headers.get("Retry-After", "")
+            delay = int(retry_after) if retry_after.isdigit() else 2 ** (attempt + 1)
+            if attempt == 2 or delay > 30:
+                raise
+        except (requests.ConnectionError, requests.Timeout):
+            if attempt == 2:
+                raise
+            delay = 2 ** (attempt + 1)
+        time.sleep(delay)
+
+
+def unit_params(page_id: str, **params) -> dict:
+    return {**BASE_PARAMS_TEMPLATE, "pageId": page_id, **params}
+
+
+def fetch_pages(session, referer, unit, search, parse_rows, *, cache=None, expected=None):
+    """Collect and validate an official list, checkpointing each complete page."""
+    page, page_size, total = 1, PAGE_SIZE, None
+    result = []
+    seen = set()
+    search_json = json.dumps(search, ensure_ascii=False, separators=(",", ":"))
+    while total is None or len(result) < total:
+        request_params = {
+            **unit,
+            "paramJson": json.dumps(
+                {"pageNo": page, "loadEnabled": True, "search": search_json,
+                 "pageSize": str(page_size)},
+                ensure_ascii=False, separators=(",", ":"),
+            ),
+        }
+        path = cache / f"page_{page:04d}.json" if cache else None
+        saved = json.loads(path.read_text(encoding="utf-8")) if path and path.exists() else {}
+        cache_match = saved.get("params") == request_params
+        if cache_match:
+            payload = saved["response"]
+        else:
+            time.sleep(0.7)
+            payload = get_official(
+                session, MIIT_API, referer, params=request_params, ajax=True
+            ).json()
+        html = (payload.get("data") or {}).get("html", "")
+        footer = PAGE_INFO.search(html)
+        if payload.get("success") is not True or not footer:
+            raise ValueError(f"工信部清单第 {page} 页未返回有效分页：{payload.get('message')}")
+        default_size, reported, returned_page = map(int, footer.groups())
+        rows = parse_rows(html)
+        if total is None:
+            total = reported
+            if expected is not None and total not in expected:
+                raise ValueError(f"工信部清单总数 {total} 与公示正文 {sorted(expected)} 不一致")
+            # 新版接口接受 pageSize；部分旧版始终使用页面默认页长。
+            if (default_size > 0 and len(rows) != min(page_size, total)
+                    and len(rows) == min(default_size, total)):
+                page_size = default_size
+        if returned_page != page or reported != total or len(rows) != min(page_size, total - len(result)):
+            raise ValueError(f"工信部清单第 {page} 页不完整或分页已变动（{len(rows)} 条 / 总数 {reported}）")
+        for row in rows:
+            key = row.get("detail_url") or json.dumps(row, ensure_ascii=False, sort_keys=True)
+            if key in seen:
+                raise ValueError(f"工信部清单第 {page} 页出现重复条目：{key}")
+            seen.add(key)
+        if path and not cache_match:
+            write_atomic(path, json.dumps({"params": request_params, "response": payload}, ensure_ascii=False))
+        result.extend(rows)
+        page += 1
+    return result
+
+
+def product_query(batch: str, cpsb: str = "", qymc: str = "") -> dict:
+    return {"title": "", "PICI": batch, "QYMC": qymc, "CPSB": cpsb, "CPMC": "", "CPXH": ""}
 
 
 def search_batch(batch: str, cpsb: str = "", qymc: str = "") -> dict:
-    """
-    调用 MIIT API 搜索指定批次。
-    cpsb: 产品商标  qymc: 企业名称
-    """
-    cfg = get_batch_config(batch)
-    _prime_session(batch)
-    search_obj = {
-        "title": "",
-        "PICI": batch,
-        "QYMC": qymc,
-        "CPSB": cpsb,
-        "CPMC": "",
-        "CPXH": "",
-    }
-    param_json = {
-        "pageNo": 1,
-        "loadEnabled": True,
-        "search": json.dumps(search_obj, ensure_ascii=False, separators=(",", ":")),
-        "pageSize": "20",
-    }
-    base_params = {**BASE_PARAMS_TEMPLATE, "pageId": cfg["page_id"]}
-    params = {**base_params, "paramJson": json.dumps(param_json, ensure_ascii=False, separators=(",", ":"))}
-
-    resp = SESSION.get(MIIT_API, params=params, timeout=30)
-    resp.raise_for_status()
-    data = resp.json()
-
-    # 解析 HTML 中的表格行
-    rows = _parse_table_html(data.get("data", {}).get("html", ""))
-    return {
-        "batch": batch,
-        "cpsb": cpsb,
-        "qymc": qymc,
-        "count": len(rows),
-        "rows": rows,
-    }
+    cfg = load_batches().get(batch)
+    referer = batch_index_url(batch)
+    unit = unit_params(cfg["page_id"])
+    cache = gov_batch_dir(batch) / "new-products-pages" if not (cpsb or qymc) else None
+    rows = fetch_pages(SESSION, referer, unit, product_query(batch, cpsb, qymc),
+                       parse_product_rows, cache=cache)
+    return {"batch": batch, "cpsb": cpsb, "qymc": qymc, "count": len(rows), "rows": rows}
 
 
-def _parse_table_html(html: str) -> list[dict]:
+def parse_product_rows(html: str) -> list[dict]:
     """从 MIIT 返回的 HTML 中解析表格行"""
-    import re
-
     rows = []
     # 找 tbody 内的所有 tr
     pattern = r'<tbody[^>]*>(.*?)</tbody>'
@@ -147,7 +190,6 @@ def _parse_table_html(html: str) -> list[dict]:
 
     table_html = m.group(1)
     tr_pattern = re.compile(r'<tr[^>]*>(.*?)</tr>', re.DOTALL)
-    td_pattern = re.compile(r'<td[^>]*>.*?<a[^>]*>(.*?)</a>.*?</td>', re.DOTALL)
 
     for tr_match in tr_pattern.finditer(table_html):
         tr_content = tr_match.group(1)
@@ -156,7 +198,7 @@ def _parse_table_html(html: str) -> list[dict]:
         if len(tds) >= 6:
             def extract(td):
                 text = re.sub(r'<[^>]+>', ' ', td)
-                return re.sub(r'\s+', ' ', text).strip()
+                return re.sub(r'\s+', ' ', unescape(text)).strip()
             # Extract detail URL from first column's anchor
             url_m = re.search(r'href=\"([^\"]+)\"', tds[0])
             detail_url = url_m.group(1) if url_m else ""
@@ -169,7 +211,7 @@ def _parse_table_html(html: str) -> list[dict]:
             })
 
     # 跳过表头行
-    return [r for r in rows if r["cpsb"] and not r["cpsb"].startswith("产品")]
+    return [r for r in rows if r["detail_url"] and r["cpxh"]]
 
 
 def get_search_keywords(brand_entry: dict) -> list[str]:
@@ -183,50 +225,32 @@ def get_search_keywords(brand_entry: dict) -> list[str]:
     return list(dict.fromkeys(keywords))  # 去重保序
 
 
-def search_brand_in_batch(brand_entry: dict, batch: str) -> dict:
-    """搜索单个品牌在指定批次中的申报信息"""
-    cat = brand_entry["catalog"]
-    search_terms = get_search_keywords(brand_entry)
-
-    results = {"catalog": cat, "searches": [], "all_rows": [], "total_count": 0}
-
-    for term in search_terms:
-        for field, label in [("cpsb", "产品商标"), ("qymc", "企业名称")]:
-            kwargs = {"batch": batch, field: term}
-            try:
-                res = search_batch(**kwargs)
-                if res["count"] > 0:
-                    results["searches"].append({
-                        "field": label,
-                        "term": term,
-                        "count": res["count"],
-                    })
-                    results["all_rows"].extend(res["rows"])
-                    results["total_count"] += res["count"]
-            except requests.HTTPError as e:
-                if e.response.status_code == 403:
-                    continue  # 跳过被限的搜索方式
-                results.setdefault("errors", []).append(
-                    f"{label}={term}: {e}"
-                )
-            except Exception as e:
-                results.setdefault("errors", []).append(
-                    f"{label}={term}: {e}"
-                )
-        time.sleep(1.0)
-
-    # 去重 (同一型号只保留一条)
-    seen = set()
-    deduped = []
-    for row in results["all_rows"]:
-        key = row["cpxh"]
-        if key not in seen:
-            seen.add(key)
-            deduped.append(row)
-    results["all_rows"] = deduped
-    results["total_count"] = len(deduped)
-
-    return results
+def watchlist_scan(batch: str, rows: list[dict], brand: str | None = None) -> dict:
+    """Filter a complete official list using the project's brand/company matching."""
+    watchlist = load_watchlist()
+    brands = [b for b in watchlist["brands"] if brand in (None, b["catalog"])]
+    if not brands:
+        raise ValueError(f"未找到品牌：{brand}")
+    results = []
+    models = {}
+    for entry in brands:
+        hits = {}
+        searches = []
+        for term in get_search_keywords(entry):
+            for field, label in (("cpsb", "产品商标"), ("qymc", "企业名称")):
+                matched = [row for row in rows if term.casefold() in row[field].casefold()]
+                if matched:
+                    searches.append({"field": label, "term": term, "count": len(matched)})
+                for row in matched:
+                    model = row["cpxh"]
+                    detail = row["detail_url"]
+                    previous = models.setdefault(model, detail)
+                    if detail != previous:
+                        raise ValueError(f"关注型号 {model} 对应多个详情页，无法按批次和型号唯一归档")
+                    hits[model] = row
+        results.append({"catalog": entry["catalog"], "searches": searches,
+                        "all_rows": list(hits.values()), "total_count": len(hits)})
+    return {"watchlist": watchlist["watchlist_name"], "batch": batch, "brands": results}
 
 
 def format_text_report(brand_results: list[dict]) -> str:
@@ -254,30 +278,28 @@ def main():
     parser.add_argument("--format", choices=["text", "json"], default="text", help="输出格式")
     args = parser.parse_args()
 
-    watchlist = load_watchlist()
-    brands = watchlist.get("brands", [])
-
-    if args.brand:
-        brands = [b for b in brands if b["catalog"] == args.brand]
-        if not brands:
-            print(f"未找到品牌: {args.brand}")
-            sys.exit(1)
-
-    results = []
-    for brand in brands:
-        print(f"搜索 {brand['catalog']} ...", file=sys.stderr)
-        res = search_brand_in_batch(brand, args.batch)
-        results.append(res)
+    try:
+        if args.brand:
+            # 单品牌继续使用查商标和查企业，分页后在本地合并。
+            watchlist = load_watchlist()
+            entry = next((b for b in watchlist["brands"] if b["catalog"] == args.brand), None)
+            if not entry:
+                raise ValueError(f"未找到品牌：{args.brand}")
+            rows = {}
+            for term in get_search_keywords(entry):
+                for field in ("cpsb", "qymc"):
+                    for row in search_batch(args.batch, **{field: term})["rows"]:
+                        rows[row["detail_url"]] = row
+            report = watchlist_scan(args.batch, list(rows.values()), brand=args.brand)
+        else:
+            report = watchlist_scan(args.batch, search_batch(args.batch)["rows"])
+    except (ValueError, requests.RequestException) as exc:
+        parser.exit(1, f"扫描失败：{exc}\n")
 
     if args.format == "json":
-        report = {
-            "watchlist": watchlist.get("watchlist_name"),
-            "batch": args.batch,
-            "brands": results,
-        }
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        print(format_text_report(results))
+        print(format_text_report(report["brands"]))
 
 
 if __name__ == "__main__":

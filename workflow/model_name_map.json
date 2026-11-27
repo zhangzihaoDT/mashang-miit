@@ -196,6 +196,161 @@
       "name": "零跑 B10",
       "confidence": "medium",
       "note": "第413批，用户提供完整型号，2026-11-06"
+    },
+    "MR6511BEV100": {
+      "name": "极氪 8x",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "XMA7001MBEVA8": {
+      "name": "小米su7 ultra",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "SC6530AAAABEV": {
+      "name": "阿维塔 T09",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "EQ7000AC1F1BEV": {
+      "name": "岚图追光",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "CC6500DL01HCBEV": {
+      "name": "魏牌V8x",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "CC6531BD23FPHEV": {
+      "name": "魏牌高山 8",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "BJ5030XWHK81BEV": {
+      "name": "享界 V8",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "BJ5040XWHK81RSHEV": {
+      "name": "享界 V8",
+      "confidence": "high",
+      "note": "第414批，原始申报后部照片车尾标识为享界 V8，车长 5335 mm、轴距 3250 mm，与纯电版一致"
+    },
+    "SQR6500BEVEHX8": {
+      "name": "智界 RX",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "SQR6500BEVEHYB": {
+      "name": "智界 R7",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "CSA6516BFSHEV1": {
+      "name": "尚界 Z9",
+      "confidence": "medium",
+      "note": "第414批，用户提供基码 CSA6516BFS，本批完整型号为 CSA6516BFSHEV1，2026-11-27"
+    },
+    "CSA6516BFSHEV2": {
+      "name": "尚界 Z9",
+      "confidence": "medium",
+      "note": "第414批，用户提供基码 CSA6516BFS，本批完整型号为 CSA6516BFSHEV2，2026-11-27"
+    },
+    "SQR6482CHEVT1N1": {
+      "name": "捷途山海L7",
+      "confidence": "medium",
+      "note": "第414批，用户提供完整型号，2026-11-27"
+    },
+    "SQR6486CHEVT1J4": {
+      "name": "捷途旅行者7 C-DM",
+      "confidence": "high",
+      "note": "第414批，工信部后部原图车尾标识为旅行者7 C-DM，车身尺寸 4827×2006×1875 mm、轴距 2800 mm，与捷途官网车型页一致"
+    },
+    "SQR6486CHEVT1J5": {
+      "name": "捷途旅行者7 C-DM",
+      "confidence": "high",
+      "note": "第414批，工信部后部原图车尾标识为旅行者7 C-DM，车身尺寸 4827/4848×2006×1875 mm、轴距 2800 mm；4848 mm 对应全尺寸备胎"
+    },
+    "AHC6510BEVX0A": {
+      "name": "启境GX7",
+      "confidence": "high",
+      "note": "第414批，原始申报后部照片车尾标识为 GX7，车长 5099 mm、轴距 3070 mm，与第93批车船税目录的增程版一致"
+    },
+    "AHC6510BEVX0B": {
+      "name": "启境GX7",
+      "confidence": "high",
+      "note": "第414批，原始申报后部照片车尾标识为 GX7，车长 5099 mm、轴距 3070 mm，与第93批车船税目录的增程版一致"
+    },
+    "AHC6510BEVX0C": {
+      "name": "启境GX7",
+      "confidence": "high",
+      "note": "第414批，原始申报后部照片车尾标识为 GX7，车长 5099 mm、轴距 3070 mm，与第93批车船税目录的增程版一致"
+    },
+    "AHC6510BEVX0D": {
+      "name": "启境GX7",
+      "confidence": "high",
+      "note": "第414批，原始申报后部照片车尾标识为 GX7，车长 5099 mm、轴距 3070 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6430BEVA10E": {
+      "name": "A10",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 A10，车长 4270 mm、轴距 2605 mm"
+    },
+    "FZ6430BEVA10F": {
+      "name": "A10",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 A10，车长 4270 mm、轴距 2605 mm"
+    },
+    "FZ6430BEVA10G": {
+      "name": "A10",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 A10，车长 4270 mm、轴距 2605 mm"
+    },
+    "FZ6500BEVC11LA": {
+      "name": "C11L",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 C11L，车长 5010 mm、轴距 3000 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6510BEVC19B": {
+      "name": "C19",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 C19，车长 5128 mm、轴距 3000 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6520BEVWD11C": {
+      "name": "DX",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 DX，车长 5151 mm、轴距 3110 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6520BEVWD11D": {
+      "name": "DX",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 DX，车长 5151 mm、轴距 3110 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6530BEVWD19H": {
+      "name": "D19",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 D19，车长 5252 mm、轴距 3110 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6530BEVWD19J": {
+      "name": "D19",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 D19，车长 5252 mm、轴距 3110 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ6530BEVWD99C": {
+      "name": "D99",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 D99，车长 5280 mm、轴距 3110 mm，与第93批车船税目录的增程版一致"
+    },
+    "FZ7000BEVA05E": {
+      "name": "A05",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 A05，车长 4200 mm、轴距 2605 mm"
+    },
+    "FZ7000BEVA05F": {
+      "name": "A05",
+      "confidence": "high",
+      "note": "第414批，申报车尾标识 A05，车长 4200 mm、轴距 2605 mm"
     }
   }
 }

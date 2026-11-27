@@ -58,3 +58,13 @@
   vehicle_tax_batch: 92
   scan_file: scan_batch_413.md
   tax_file: 车型清单_第92批车船税.json
+
+414:
+  notice_date: 2026-11-25
+  archive_date: 2026-11-27
+  notice_url: https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2026/art_7ee2faf2c63440f0966cbd85e21d5229.html
+  page_id: a017cc7eae9e4e829806c5c92238aa5f
+  index: xcpgs414wefwer3
+  vehicle_tax_batch: 93
+  scan_file: scan_batch_414.md
+  tax_file: 车型清单_第93批车船税.json

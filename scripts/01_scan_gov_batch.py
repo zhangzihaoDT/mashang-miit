@@ -16,6 +16,7 @@ import subprocess
 import sys
 from collections import OrderedDict
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 import yaml
@@ -28,6 +29,9 @@ from miit_paths import (  # noqa: E402
     BATCH_INDEX_DOC,
     DEFAULT_BATCH,
     ensure_dir,
+    get_batch_config,
+    load_batches,
+    write_atomic,
 )
 
 BRAND_DISPLAY = {
@@ -122,7 +126,7 @@ def save_scan_md(data: dict, batch: str) -> Path:
 """
     path = scan_path(batch)
     ensure_dir(path.parent)
-    path.write_text(md, encoding="utf-8")
+    write_atomic(path, md)
     return path
 
 
@@ -188,6 +192,13 @@ def build_brand_card(b: dict) -> str:
 def generate_html(data: dict, categories: OrderedDict, brand_to_category: dict, batch: str) -> str:
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     brands: list[dict] = data["brands"]
+    notice_url = get_batch_config(batch).get("notice_url")
+    if notice_url:
+        source = f'<a href="{escape(notice_url)}">工信部公示页</a>'
+    elif batch == "409":
+        source = '<a href="https://www.miit.gov.cn/datainfo/cpgg/art/2026/art_55c31979bd934c1dac88e3976bc7570a.html">工信部公告页</a>'
+    else:
+        source = "工信部"
 
     has_data = [b for b in brands if b["total_count"] > 0]
     total_models = sum(b["total_count"] for b in brands)
@@ -335,7 +346,7 @@ body {{
 <div class="container">
   <div class="header">
     <h1>第 {batch} 批 MIIT 品牌搜索简报</h1>
-    <div class="meta">来源: <a href="https://www.miit.gov.cn/datainfo/cpgg/art/2026/art_55c31979bd934c1dac88e3976bc7570a.html">工信部公告页</a> · 生成时间: {now}</div>
+    <div class="meta">来源: {source} · 生成时间: {now}</div>
   </div>
 
     <div class="summary">
@@ -381,18 +392,14 @@ def update_batch_index(batch: str):
     if any(f"| {batch} " in line for line in lines):
         return
 
-    from miit_paths import load_batches  # noqa: E402
     cfg = load_batches().get(str(batch))
     if cfg:
         notice_date = str(cfg.get("notice_date", ""))
         notice_url = cfg.get("notice_url", "")
-        if not notice_url and cfg.get("page_id"):
-            notice_url = (f"https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2026/"
-                          f"art_{cfg['page_id']}.html")
         tax_batch = cfg.get("vehicle_tax_batch", "")
-        tax_link = (f"[车船税第{tax_batch}批](../data/vehicle_tax/车型清单_第{tax_batch}批车船税.md)"
+        tax_link = (f"[车船税第{tax_batch}批](../../data/vehicle_tax/车型清单_第{tax_batch}批车船税.md)"
                     if tax_batch else "")
-        scan_link = f"[品牌搜索简报](../reports/batch_{batch}/scan_report.html)"
+        scan_link = f"[品牌搜索简报](../../reports/batch_{batch}/scan_report.html)"
         cells = [
             batch, notice_date,
             f"[公示页]({notice_url})" if notice_url else "—",
@@ -403,11 +410,11 @@ def update_batch_index(batch: str):
     else:
         new_row = f"| {batch} | — | — | — | — | — | |"
 
-    for i in range(len(lines) - 1, -1, -1):
-        if lines[i].strip().startswith("|"):
-            lines.insert(i + 1, new_row)
-            break
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    start = lines.index("## 公告批次")
+    end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("## "))
+    last_row = max(i for i in range(start, end) if lines[i].startswith("|"))
+    lines.insert(last_row + 1, new_row)
+    write_atomic(path, "\n".join(lines) + "\n")
 
 
 def main():
@@ -416,7 +423,11 @@ def main():
     parser.add_argument("--open", action="store_true", help="生成后自动打开 HTML")
     parser.add_argument("--from-scan", type=str, nargs="?", const=None,
                         help="从已有扫描 MD 生成简报（跳过搜索），默认 scan_batch_{batch}.md")
+    parser.add_argument("--scan-json", type=Path,
+                        help="从已核对的品牌扫描 JSON 更新扫描快照并生成简报")
     args = parser.parse_args()
+    if args.batch not in load_batches():
+        parser.error(f"批次 {args.batch} 未登记，请先提供工信部公示链接")
 
     categories, brand_to_category = load_watchlist_categories()
 
@@ -426,7 +437,9 @@ def main():
         if default_scan.exists():
             from_scan = str(default_scan)
 
-    if from_scan:
+    if args.scan_json:
+        data = json.loads(args.scan_json.read_text(encoding="utf-8"))
+    elif from_scan:
         scan_file = Path(from_scan)
         if not scan_file.exists():
             print(f"错误: 扫描文件不存在 {scan_file}", file=sys.stderr)
@@ -436,13 +449,16 @@ def main():
     else:
         print(f"搜索第 {args.batch} 批品牌数据...", file=sys.stderr)
         data = run_search(args.batch)
+    if data.get("batch") != args.batch or any(b.get("errors") for b in data["brands"]):
+        parser.error("扫描数据存在错误，或批次与命令参数不符")
+    if args.scan_json or not from_scan:
         scan_file = save_scan_md(data, args.batch)
         print(f"扫描已保存: {scan_file}", file=sys.stderr)
 
     html = generate_html(data, categories, brand_to_category, args.batch)
     out_path = batch_reports_dir(args.batch) / "scan_report.html"
     ensure_dir(out_path.parent)
-    out_path.write_text(html, encoding="utf-8")
+    write_atomic(out_path, html)
     print(f"简报已生成: {out_path}", file=sys.stderr)
 
     update_batch_index(args.batch)

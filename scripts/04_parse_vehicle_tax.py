@@ -2,9 +2,9 @@
 """
 MIIT 车船税目录解析器（Pipeline P3）
 
-功能：将 textutil 转换后的车船税 .txt 解析为结构化 JSON + Markdown。
+功能：将车船税 Word 表格解析为结构化 JSON + Markdown。
 
-数据格式说明：
+兼容旧版 textutil 平铺文本：
 - textutil 将 Word 表格导出为 \x07 分隔的扁平文本
 - 每个表格 = 一行，以"序号"开头，包含 header + 所有数据行
 - 字段用 \x07 分隔，记录间无显式分隔符
@@ -12,7 +12,7 @@ MIIT 车船税目录解析器（Pipeline P3）
 - 尾部空列：每个表格右侧有一列空单元格（Word 导出残余）
 
 用法:
-  python3 scripts/04_parse_vehicle_tax.py --input 车型清单.txt --output 车型清单_第89批车船税
+  python3 scripts/04_parse_vehicle_tax.py --input 车型清单.doc --output 车型清单_第89批车船税
   python3 scripts/04_parse_vehicle_tax.py --input 车型清单.txt --output 车型清单_第89批车船税 --batch "第八十九批"
 
 相对路径的 --output 前缀将落在 data/vehicle_tax/ 下。
@@ -21,11 +21,15 @@ MIIT 车船税目录解析器（Pipeline P3）
 import argparse
 import json
 import re
-import sys
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from zipfile import ZipFile
 from collections import OrderedDict
 
-from miit_paths import VEHICLE_TAX_DIR  # noqa: E402
+from miit_paths import VEHICLE_TAX_DIR, write_atomic
 
 SEP = '\x07'
 
@@ -203,63 +207,129 @@ def _extract_tables(lines: list[str]) -> list[tuple[str, list[str]]]:
     return tables
 
 
-def parse_txt(input_path: str) -> dict:
-    """Main parse function: reads txt → structured dict"""
-    raw = Path(input_path).read_text(encoding="utf-8")
-    lines = raw.split('\n')
+def parse_txt(input_path: str | Path) -> dict:
+    """Legacy flat text. Only company/trademark may be inherited without a cell grid."""
+    tables = _extract_tables(Path(input_path).read_text(encoding="utf-8").split("\n"))
+    return _build_tax_data(
+        (section, _parse_data_cells(cells, SECTION_SCHEMAS[section]["schema"]))
+        for section, cells in tables
+    )
 
-    section_names = list(SECTION_SCHEMAS.keys())
 
-    result = {
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def parse_docx(input_path: Path) -> dict:
+    """Read actual Word cells, carrying a value only across explicit vertical merges."""
+    with ZipFile(input_path) as docx:
+        body = ET.fromstring(docx.read("word/document.xml")).find(f"{W}body")
+    if body is None:
+        raise ValueError("车船税附件缺少 Word 正文")
+    heading = ""
+    sections = {}
+    for item in body:
+        if item.tag == f"{W}p":
+            heading = _word_text(item) or heading
+            continue
+        if item.tag != f"{W}tbl":
+            continue
+        header = []
+        section = None
+        merged = {}
+        for tr in item.findall(f"{W}tr"):
+            cells = tr.findall(f"{W}tc")
+            if not cells:
+                continue
+            values = [_word_text(cell) for cell in cells]
+            if section is None:
+                if not values[0].isdigit():
+                    header.extend(values)
+                    continue
+                if not any("序号" in label for label in header):
+                    break  # Decorative table outside the catalog.
+                section = _detect_section(header)
+                if section == "天然气":
+                    section = "天然气重型商用车" if "重型" in heading else "天然气轻型商用车"
+                if section is None:
+                    raise ValueError(f"无法识别车船税附件表头：{header}")
+            schema = SECTION_SCHEMAS[section]["schema"]
+            if not values[0].isdigit() or len(values) != len(schema):
+                raise ValueError(f"{section} 第 {values[0]} 行列数或序号异常")
+            for index, (cell, value) in enumerate(zip(cells, values)):
+                merge = cell.find(f"{W}tcPr/{W}vMerge")
+                if merge is None:
+                    merged.pop(index, None)
+                elif merge.get(f"{W}val") == "restart":
+                    merged[index] = value
+                elif index in merged:
+                    values[index] = merged[index]
+                else:
+                    raise ValueError(f"{section} 第 {values[0]} 行缺少纵向合并起点")
+            records = sections.setdefault(section, [])
+            if int(values[0]) != len(records) + 1:
+                raise ValueError(f"{section} 序号不连续：{values[0]}")
+            record = dict(zip(schema, (value or None for value in values)))
+            if not (record.get("车辆型号") or record.get("产品型号")) or not record.get("企业名称"):
+                raise ValueError(f"{section} 第 {values[0]} 行缺少车型型号或企业")
+            records.append(record)
+        if section is None and any("序号" in label for label in header):
+            raise ValueError(f"车船税附件中存在无有效数据行的表格：{header}")
+    if not sections:
+        raise ValueError("车船税附件没有可解析的车型")
+    return _build_tax_data(sections.items())
+
+
+def _word_text(node) -> str:
+    return "".join(part.text or "" for part in node.iter(f"{W}t")).strip()
+
+
+def parse_word(input_path: Path) -> dict:
+    if input_path.suffix.lower() == ".docx":
+        return parse_docx(input_path)
+    soffice = shutil.which("soffice")
+    if not soffice:
+        mac_path = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
+        if mac_path.is_file():
+            soffice = str(mac_path)
+    if not soffice:
+        raise ValueError("解析 .doc 需要 LibreOffice（soffice），也可提供已转换的 .docx")
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        result = subprocess.run(
+            [soffice, f"-env:UserInstallation={(directory / 'profile').as_uri()}",
+             "--headless", "--convert-to", "docx", "--outdir", tmp, str(input_path.resolve())],
+            capture_output=True, text=True, timeout=120,
+        )
+        converted = directory / input_path.with_suffix(".docx").name
+        if result.returncode or not converted.is_file():
+            raise ValueError(f"车船税 Word 转换失败：{(result.stderr or result.stdout).strip()}")
+        return parse_docx(converted)
+
+
+def _build_tax_data(section_rows) -> dict:
+    sections = {
+        name: {"records": [], "count": 0, "schema": definition["schema"]}
+        for name, definition in SECTION_SCHEMAS.items()
+    }
+    by_brand = {}
+    for section, records in section_rows:
+        sections[section]["records"].extend(records)
+        for rec in records:
+            if brand := rec.get("企业名称"):
+                by_brand.setdefault(brand, {}).setdefault(section, []).append(rec)
+    stats = {}
+    for name, section in sections.items():
+        section["count"] = stats[name] = len(section["records"])
+    return {
         "title": "《享受车船税减免优惠的节约能源 使用新能源汽车车型目录》",
         "batch": "",
         "date": "",
-        "section_order": section_names,
-        "sections": {},
-        "by_brand": {},
-        "stats": {},
-        "brands": [],
+        "section_order": list(sections),
+        "sections": sections,
+        "by_brand": by_brand,
+        "stats": {**stats, "total_brands": len(by_brand), "total_records": sum(stats.values())},
+        "brands": sorted(by_brand),
     }
-
-    known_brands = set()
-
-    for section, all_cells in _extract_tables(lines):
-        schema = SECTION_SCHEMAS.get(section, {}).get("schema", [])
-        if not schema:
-            continue
-        records = _parse_data_cells(all_cells, schema)
-
-        result["sections"][section] = {
-            "records": records,
-            "count": len(records),
-            "schema": schema,
-        }
-        result["stats"][section] = len(records)
-
-        for rec in records:
-            brand = rec.get("企业名称", "")
-            if brand:
-                brand = brand.strip()
-                known_brands.add(brand)
-                result["by_brand"].setdefault(brand, {})
-                result["by_brand"][brand].setdefault(section, [])
-                result["by_brand"][brand][section].append(rec)
-
-    # 未出现的分类补空结构，保持 section_order 完整
-    for section_name in section_names:
-        if section_name not in result["sections"]:
-            result["sections"][section_name] = {
-                "records": [], "count": 0,
-                "schema": SECTION_SCHEMAS[section_name]["schema"],
-            }
-            result["stats"][section_name] = 0
-
-    result["brands"] = sorted(known_brands)
-    result["stats"]["total_brands"] = len(known_brands)
-    result["stats"]["total_records"] = sum(
-        v for k, v in result["stats"].items() if not k.startswith("total_")
-    )
-    return result
 
 
 def _find_data_start(all_cells: list[str]) -> int:
@@ -282,12 +352,14 @@ def _parse_data_cells(all_cells: list[str], schema: list[str]) -> list[OrderedDi
     """
     row_width = len(schema) + 1
     start = _find_data_start(all_cells)
-    if start == 0 or len(all_cells) <= start + row_width:
+    if start == 0 or len(all_cells) < start + len(schema):
         return []
 
     data_cells = all_cells[start:]
     rows = _group_into_rows(data_cells, row_width)
-    rows = _apply_inheritance(rows)
+    if len(data_cells) % row_width == len(schema):
+        rows.append(data_cells[-len(schema):])
+    _apply_inheritance(rows, schema)
 
     records: list[OrderedDict] = []
     for row in rows:
@@ -296,7 +368,7 @@ def _parse_data_cells(all_cells: list[str], schema: list[str]) -> list[OrderedDi
         for i, key in enumerate(schema):
             record[key] = clean_row[i] if i < len(clean_row) and clean_row[i] else None
         seq = record.get("序号", "")
-        if not seq or not seq[0].isdigit():
+        if not seq or not seq.isdigit():
             continue  # 段标题杂项，非有效记录
         records.append(record)
     return records
@@ -314,19 +386,17 @@ def _group_into_rows(data_cells: list[str], row_width: int) -> list[list[str]]:
     return rows
 
 
-def _apply_inheritance(rows: list[list[str]]) -> list[list[str]]:
-    """Word-style: empty cell inherits from previous row."""
-    if not rows:
-        return rows
-    max_cols = max(len(r) for r in rows)
-    for col_idx in range(max_cols):
-        last_value = None
+def _apply_inheritance(rows: list[list[str]], schema: list[str]) -> None:
+    """Flat text only preserves identifier inheritance from known legacy layouts."""
+    for column, field in enumerate(schema):
+        if field not in {"企业名称", "商标"}:
+            continue
+        previous = ""
         for row in rows:
-            if col_idx < len(row) and row[col_idx]:
-                last_value = row[col_idx]
-            elif col_idx < len(row) and last_value is not None:
-                row[col_idx] = last_value
-    return rows
+            if row[column]:
+                previous = row[column]
+            else:
+                row[column] = previous
 
 
 # ── Markdown Generator ───────────────────────────────────────────
@@ -448,7 +518,7 @@ def generate_markdown(data: dict) -> str:
 def main():
     parser = argparse.ArgumentParser(description="MIIT 车船税目录解析器")
     parser.add_argument("--input", required=True,
-                        help="textutil 转换后的 .txt 文件路径")
+                        help="官方 .doc/.docx，或兼容历史的 textutil .txt")
     parser.add_argument("--output", required=True,
                         help="输出文件前缀（不含后缀），如 batch_410/车型清单_第89批车船税")
     parser.add_argument("--batch", default="",
@@ -462,19 +532,22 @@ def main():
         out = VEHICLE_TAX_DIR / out
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    data = parse_txt(args.input)
+    path = Path(args.input)
+    data = parse_word(path) if path.suffix.lower() in {".doc", ".docx"} else parse_txt(path)
+    if not data["stats"]["total_records"]:
+        parser.exit(1, "未解析到有效车船税数据\n")
     if args.batch:
         data["batch"] = args.batch
     if args.date:
         data["date"] = args.date
 
     json_path = out.with_suffix(".json")
-    json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_atomic(json_path, json.dumps(data, ensure_ascii=False, indent=2))
     print(f"JSON → {json_path}")
 
     md = generate_markdown(data)
     md_path = out.with_suffix(".md")
-    md_path.write_text(md, encoding="utf-8")
+    write_atomic(md_path, md)
     print(f"MD   → {md_path}")
 
     print(f"\n总记录数: {data['stats'].get('total_records', 0)}")

@@ -34,6 +34,7 @@ from pathlib import Path
 
 import requests
 
+from miit_gov_search import USER_AGENT, get_official
 from miit_paths import (  # noqa: E402
     DEFAULT_BATCH,
     get_batch_config,
@@ -43,6 +44,8 @@ from miit_paths import (  # noqa: E402
     photo_dir,
     raw_html_path,
     ensure_dir,
+    load_batches,
+    write_atomic,
 )
 
 MIIT_BASE = "https://www.miit.gov.cn"
@@ -111,28 +114,13 @@ def get_batch_cfg(batch: str) -> dict:
 def build_headers(batch: str) -> dict:
     cfg = get_batch_cfg(batch)
     return {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                      "AppleWebKit/537.36 (KHTML, like Gecko) "
-                      "Chrome/150.0.0.0 Safari/537.36",
+        "User-Agent": USER_AGENT,
         "Referer": f"https://www.miit.gov.cn/datainfo/dljdclscqyjcpgg/"
                    f"{cfg['index']}/index.html",
     }
 
 
 SESSION = requests.Session()
-
-
-def _prime_session(batch: str):
-    SESSION.headers.update(build_headers(batch))
-    cfg = get_batch_cfg(batch)
-    try:
-        SESSION.get(
-            f"https://www.miit.gov.cn/datainfo/dljdclscqyjcpgg/"
-            f"{cfg['index']}/index.html",
-            timeout=(10, 30),
-        )
-    except Exception:
-        pass
 
 
 def load_scan(batch: str = "409") -> dict:
@@ -142,7 +130,10 @@ def load_scan(batch: str = "409") -> dict:
     if not m:
         print(f"错误: {path} 中未找到 JSON 数据块", file=sys.stderr)
         sys.exit(1)
-    return json.loads(m.group(1))
+    data = json.loads(m.group(1))
+    if data["batch"] != str(batch) or any(b.get("errors") for b in data["brands"]):
+        raise ValueError(f"第 {batch} 批扫描文件的批次或状态异常")
+    return data
 
 
 def _is_block_page(text: str) -> bool:
@@ -233,10 +224,7 @@ class FetchState:
         }
 
     def save(self):
-        tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2),
-                       encoding="utf-8")
-        tmp.replace(self.path)
+        write_atomic(self.path, json.dumps(self.data, ensure_ascii=False, indent=2))
 
     def retry_queue(self, brands) -> list[tuple[dict, dict]]:
         """处于 TRANSIENT_ERROR / BLOCKED 且尚未归档成功的车型。"""
@@ -334,28 +322,58 @@ def parse_tables(html: str) -> list[dict]:
     return results
 
 
+PHOTO_VIEWS = {
+    "左/右部照片": "左-右部照片.jpg",
+    "左-右部照片": "左-右部照片.jpg",
+    "后部照片": "后部照片.jpg",
+    "选装照片1": "选装照片1.jpg",
+}
+
+
 def extract_photos(html: str) -> list[dict]:
-    """Extract photo URLs from the detail page (cpgs paths in anchor hrefs).
-    Each photo appears as both <a href> and (inside it) <img src>;
-    We only extract unique anchor hrefs (查看原图 links)."""
-    links = re.findall(
-        r'<a[^>]*href="(/cms_files/filemanager/datainfo/cpgs/[^"]+)"[^>]*>\s*查看原图\s*</a>',
-        html,
-    )
-    # Deduplicate while preserving order
-    seen = set()
-    return [{"url": url} for url in links if url not in seen and not seen.add(url)]
+    """Associate each official photo link with its visible caption."""
+    blocks = re.findall(r'<div\b[^>]*class="[^"]*\bcppic\b[^"]*"[^>]*>(.*?)</div>', html, re.S)
+    photos = {}
+    for block in blocks:
+        link = re.search(
+            r'<a[^>]*href="(/cms_files/filemanager/datainfo/cpgs/[^"]+)"[^>]*>\s*查看原图\s*</a>', block
+        )
+        labels = re.findall(r'<p[^>]*>\s*([^<>]+?)\s*</p>', block)
+        if not link or not labels:
+            raise ValueError("车型详情照片缺少官方链接或视角")
+        label = labels[-1]
+        if re.fullmatch(r"选装照片[2-9]\d*|选装照片1\d+", label):
+            continue
+        view = PHOTO_VIEWS.get(label)
+        if not view or (view in photos and photos[view] != link[1]):
+            raise ValueError(f"车型详情照片视角无法唯一确认：{label}")
+        photos[view] = link[1]
+    if not blocks and '查看原图' in html:
+        raise ValueError("车型详情照片布局已变动")
+    return [{"view": view, "url": url} for view, url in photos.items()]
+
+
+def photo_is_valid(data: bytes, url: str) -> bool:
+    length = re.search(r"@(\d+)\.[A-Za-z]+$", url)
+    if length and len(data) != int(length[1]):
+        return False
+    return ((data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9"))
+            or (data.startswith(b"\x89PNG\r\n\x1a\n") and b"IEND" in data[-12:]))
 
 
 def download_photo(url: str, dest: Path, batch: str = DEFAULT_BATCH):
     full_url = MIIT_BASE + url
-    cfg = get_batch_cfg(batch)
-    resp = SESSION.get(full_url, timeout=TIMEOUT, headers={
-        "Referer": f"https://www.miit.gov.cn/datainfo/dljdclscqyjcpgg/"
-                   f"{cfg['index']}/index.html",
-    })
-    resp.raise_for_status()
-    dest.write_bytes(resp.content)
+    try:
+        resp = get_official(SESSION, full_url, build_headers(batch)["Referer"], timeout=TIMEOUT)
+    except requests.HTTPError as exc:
+        if exc.response.status_code in {403, 429}:
+            raise BlockedError(f"图片请求受到限制：{url}") from exc
+        raise
+    except ValueError as exc:
+        raise BlockedError(str(exc)) from exc
+    if not photo_is_valid(resp.content, url):
+        raise TransientError(f"图片响应无效或不完整：{url}")
+    write_atomic(dest, resp.content)
 
 
 def tables_to_md(tables: list[dict], model_id: str, product_name: str,
@@ -405,10 +423,8 @@ def tables_to_md(tables: list[dict], model_id: str, product_name: str,
     lines.append("")
     lines.append("| 视角 | 链接 |")
     lines.append("|------|------|")
-    view_names = ["左-右部照片.jpg", "后部照片.jpg", "选装照片1.jpg"]
-    for i, photo in enumerate(photos[:3]):
-        label = view_names[i] if i < len(view_names) else f"照片{i+1}"
-        lines.append(f"| {label} | [查看原图]({photo['url']}) |")
+    for photo in photos:
+        lines.append(f"| {photo['view']} | [查看原图]({photo['url']}) |")
     lines.append("")
 
     lines.append("---")
@@ -432,115 +448,71 @@ def extract_optional_config(table_data: dict) -> list[str]:
 
 def archive_model(model: dict, state: FetchState, brand: str,
                   batch: str = DEFAULT_BATCH, dry_run: bool = False,
-                  prefer_cache: bool = True) -> dict:
-    """归档单个车型，返回结构化结果。
-
-    Returns: {brand, model_id, status, code, attempts, last_error,
-              last_success, action}
-    """
-    model_id = model["cpxh"]
-    product_name = model["cpmc"]
-    cpsb = model["cpsb"]
-    qymc = model["qymc"]
+                  prefer_cache: bool = True, retries: int = MAX_RETRIES) -> dict:
+    """Archive one model. Missing/invalid files stay in the retry queue."""
+    model_id, product_name = model["cpxh"], model["cpmc"]
     detail_url = model.get("detail_url", "")
+    attempts = 0
 
-    result = {
-        "brand": brand, "model_id": model_id, "status": SKIPPED,
-        "code": "SKIPPED", "attempts": 0, "last_error": "",
-        "last_success": None, "action": "",
-    }
+    def finish(status, code, action, error=""):
+        if not dry_run:
+            state.record(model_id, detail_url, status, attempts=attempts,
+                         last_error=error, action=action, code=code)
+        print(f"  {model_id} {action}" + (f"：{error}" if error else ""))
+        return {
+            "brand": brand, "model_id": model_id, "status": status, "code": code,
+            "attempts": attempts, "last_error": error, "action": action,
+            "last_success": (state.get(model_id) or {}).get("last_success"),
+        }
 
-    if not detail_url:
-        print(f"  ⚠ {model_id}: 无 detail_url，跳过")
-        result["action"] = "missing_url"
-        return result
+    if not detail_url.startswith("/datainfo/dljdclscqyjcpgg/"):
+        return finish(SKIPPED, "INVALID_DETAIL_URL", "missing_url", "缺少有效的公示详情链接")
+    if dry_run:
+        return finish(SUCCESS, "PREVIEW", "preview")
 
     md_path = detail_md_path(batch, model_id, product_name)
     image_dir = photo_dir(batch, model_id)
-
-    if md_path.exists():
-        print(f"  - {model_id}: 已归档，跳过")
-        last_success = datetime.fromtimestamp(md_path.stat().st_mtime).strftime("%Y-%m-%d")
-        state.record(model_id, detail_url, SUCCESS, last_success=last_success,
-                     action="exists", code="EXISTS")
-        result.update(status=SUCCESS, code="EXISTS", action="exists",
-                      last_success=last_success)
-        return result
-
-    print(f"  → {model_id} ({product_name})")
-    if dry_run:
-        result.update(status=SUCCESS, action="preview")
-        return result
-
     raw_cache = raw_cache_path(batch, brand, model_id)
-
-    # 抓取详情页（瞬态失败有限重试 + 分类）
-    html = None
-    attempts = 0
-    from_cache = False
+    from_cache = prefer_cache and raw_cache.exists()
     try:
-        html, attempts = fetch_detail_page(detail_url, model_id=model_id)
-        raw_cache.parent.mkdir(parents=True, exist_ok=True)
-        raw_cache.write_text(html, encoding="utf-8")
-    except (NotFoundError, BlockedError, TransientError) as e:
-        if prefer_cache and raw_cache.exists():
+        if from_cache:
             html = raw_cache.read_text(encoding="utf-8")
-            from_cache = True
-            state.record(model_id, detail_url, TRANSIENT_ERROR, attempts=attempts,
-                         last_error=f"{short_label(e)}，已从缓存恢复", action="cache_restored",
-                         code=short_label(e))
-            print(f"    ↻ 网络失败，从缓存恢复解析: {model_id}")
         else:
-            status = status_of_exc(e)
-            state.record(model_id, detail_url, status, attempts=attempts,
-                         last_error=str(e), action="deferred_retry",
-                         code=short_label(e))
-            print(f"    ✗ {short_label(e)} ({e}) attempts={attempts} action=deferred_retry")
-            result.update(status=status, code=short_label(e), attempts=attempts,
-                          last_error=str(e), action="deferred_retry",
-                          last_success=(state.data.get(model_id) or {}).get("last_success"))
-            return result
+            html, attempts = fetch_detail_page(detail_url, model_id=model_id, max_retries=retries)
+        tables = parse_tables(html)
+        facts = {key: value for table in tables for key, value in table.items()}
+        if facts.get("产品型号") != model_id:
+            raise ValueError("原始详情的产品型号与扫描结果不符")
+        photos = extract_photos(html)
+        if not raw_cache.exists():
+            write_atomic(raw_cache, html)
+        elif not from_cache and raw_cache.read_text(encoding="utf-8") != html:
+            cached_tables = parse_tables(raw_cache.read_text(encoding="utf-8"))
+            if tables != cached_tables or photos != extract_photos(raw_cache.read_text(encoding="utf-8")):
+                raise ValueError("官方详情与已归档证据有差异，请检查来源修订")
 
-    # 解析表格
-    tables = parse_tables(html)
-    if not tables:
-        state.record(model_id, detail_url, PARSE_ERROR, attempts=attempts,
-                     last_error="未解析到表格数据", action="needs_inspection",
-                     code="MIIT_PARSE_ERROR")
-        print(f"    ✗ MIIT_PARSE_ERROR: 未解析到表格数据")
-        result.update(status=PARSE_ERROR, code="MIIT_PARSE_ERROR", attempts=attempts,
-                      last_error="未解析到表格数据", action="needs_inspection")
-        return result
+        old_md = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
+        old_links = dict(re.findall(r'^\| ([^|]+?\.jpg) \| \[查看原图\]\(([^)]+)\) \|$', old_md, re.M))
+        expected_links = {photo["view"]: photo["url"] for photo in photos}
+        repaired = False
+        for photo in photos:
+            view, url = photo["view"], photo["url"]
+            dest = image_dir / view
+            if ((old_md and old_links.get(view) != url) or not dest.exists()
+                    or not photo_is_valid(dest.read_bytes(), url)):
+                download_photo(url, dest, batch=batch)
+                repaired = True
+        if not old_md or old_links != expected_links:
+            md_content = tables_to_md(tables, model_id, product_name, model["cpsb"],
+                                      model["qymc"], detail_url, photos, batch=batch)
+            write_atomic(md_path, md_content)
+    except (NotFoundError, BlockedError, TransientError, requests.RequestException) as exc:
+        return finish(status_of_exc(exc), short_label(exc), "deferred_retry", str(exc))
+    except ValueError as exc:
+        return finish(PARSE_ERROR, "MIIT_PARSE_ERROR", "needs_inspection", str(exc))
 
-    # 提取照片 (links only, for the .md)
-    photos = extract_photos(html)
-
-    # 生成 .md
-    md_content = tables_to_md(tables, model_id, product_name, cpsb, qymc,
-                               detail_url, photos, batch=batch)
-    image_dir.mkdir(parents=True, exist_ok=True)
-    md_path.write_text(md_content, encoding="utf-8")
-
-    # 下载照片
-    view_names = ["左-右部照片.jpg", "后部照片.jpg", "选装照片1.jpg"]
-    for i, photo in enumerate(photos[:3]):
-        if i >= 3:
-            break
-        dest = image_dir / view_names[i]
-        if not dest.exists():
-            try:
-                download_photo(photo["url"], dest, batch=batch)
-                print(f"    📷 {view_names[i]}")
-            except Exception as e:
-                print(f"    ⚠ 照片{i+1}下载失败: {e}")
-
-    action = "cache_restored" if from_cache else "archived"
-    state.record(model_id, detail_url, SUCCESS, attempts=attempts,
-                 action=action, code="SUCCESS")
-    print(f"    ✓ 归档完成")
-    result.update(status=SUCCESS, code="SUCCESS", attempts=attempts,
-                  last_success=datetime.now().strftime("%Y-%m-%d"), action=action)
-    return result
+    action = "exists" if from_cache and old_md and old_links == expected_links and not repaired else "archived"
+    return finish(SUCCESS, "EXISTS" if action == "exists" else "SUCCESS", action)
 
 
 def print_summary(results: list[dict], batch: str):
@@ -605,10 +577,15 @@ def main():
                         help=f"瞬态失败最大重试次数 (默认 {MAX_RETRIES})")
     args = parser.parse_args()
 
+    if args.batch not in load_batches():
+        parser.error(f"批次 {args.batch} 未登记")
+    if args.retries < 1:
+        parser.error("--retries 必须大于 0")
     data = load_scan(args.batch)
     brands = data["brands"]
     state = FetchState(args.batch)
-    _prime_session(args.batch)
+    if not args.dry_run:
+        SESSION.headers.update(build_headers(args.batch))
 
     if args.retry_failed:
         targets = state.retry_queue(brands)
@@ -622,25 +599,17 @@ def main():
             print("请指定 --brand 或 --all-missing 或 --retry-failed", file=sys.stderr)
             sys.exit(1)
         # 确定目标品牌
-        if args.all_missing:
-            # 车型详情 .md 不存在即属于未归档
-            target_brands = []
-            for b in brands:
-                if b["total_count"] == 0:
-                    continue
-                missing = [
-                    m for m in b["all_rows"]
-                    if not detail_md_path(args.batch, m["cpxh"], m["cpmc"]).exists()
-                ]
-                if missing:
-                    target_brands.append(b)
-            target_brands = [b for b in target_brands if b["total_count"] > 0]
-        else:
-            target_brands = [b for b in brands if b["catalog"] == args.brand]
-            if not target_brands:
-                print(f"未找到品牌: {args.brand}", file=sys.stderr)
-                sys.exit(1)
+        target_brands = [b for b in brands if args.brand in (None, b["catalog"])]
+        if not target_brands:
+            parser.error(f"未找到品牌 {args.brand}")
         targets = [(b, m) for b in target_brands for m in b["all_rows"]]
+
+    by_model = {}
+    for brand, model in targets:
+        previous = by_model.setdefault(model["cpxh"], (brand, model))
+        if previous[1] != model:
+            parser.error(f"车型 {model['cpxh']} 有多份申报详情")
+    targets = list(by_model.values())
 
     mode = "[DRY RUN]" if args.dry_run else ""
     results = []
@@ -651,18 +620,24 @@ def main():
                 cur_brand = b["catalog"]
                 print(f"\n=== {cur_brand} ({b['total_count']}款) {mode}===")
             res = archive_model(model, state, str(cur_brand), batch=args.batch,
-                                dry_run=args.dry_run, prefer_cache=not args.no_cache)
+                                dry_run=args.dry_run, prefer_cache=not args.no_cache, retries=args.retries)
             results.append(res)
             if not args.dry_run:
-                time.sleep(random.uniform(*REQUEST_INTERVAL))
+                state.save()
+                if res["status"] == BLOCKED:
+                    break
+                if res["action"] != "exists":
+                    time.sleep(random.uniform(*REQUEST_INTERVAL))
     except KeyboardInterrupt:
         state.save()
-        print("\n收到中断，已保存 checkpoint，可用 --retry-failed 继续", file=sys.stderr)
+        print("\n收到中断，已保存 checkpoint，可用 --all-missing 继续", file=sys.stderr)
         sys.exit(130)
 
-    state.save()
     if not args.dry_run:
+        state.save()
         print_summary(results, args.batch)
+        if len(results) != len(targets) or any(r["status"] != SUCCESS for r in results):
+            sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -256,10 +256,8 @@ def discover_models(brand: str = "", tax_index: dict | None = None,
 # ── Grouping ─────────────────────────────────────────────────────
 
 def _model_base_id(mid: str) -> str:
-    """Strip trailing variant suffix (BEV/PHEV/HEV/REEV + digits)."""
-    base = re.sub(r'(BEV|PHEV|HEV|REEV)\w*$', '', mid)
-    base = re.sub(r'\d+$', '', base)
-    return base
+    """Strip a terminal powertrain suffix and its numeric variant, preserving family codes."""
+    return re.sub(r'(?:BEV|PHEV|HEV|REEV)\d*$', '', mid)
 
 
 def group_models(
@@ -270,9 +268,8 @@ def group_models(
     优先级：
     1. 车船税 通用名称 (normalized: take first name if comma-separated)
     2. model_name_map.json 本地映射（车船税缺失车型的名称补充）
-    3. If missing, compute a model base ID (strip variant suffix) and check
-       if any model sharing that base has a 通用名称 — if so, share it.
-    4. Final fallback: model base ID.
+    3. Share the name from the model base ID only when that base has one known name.
+    4. Use the model base ID when unnamed, or the full model ID when the base is ambiguous.
     """
     name_map = name_map or {}
     # First pass: determine raw group key
@@ -284,24 +281,21 @@ def group_models(
         info["_group_key"] = common_name or name_map.get(model_id, "") or ""
         info["_base_id"] = _model_base_id(model_id)
 
-    # Second pass: build base_id → 通用名称 map; share across variants
-    base_to_name: dict[str, str] = {}
+    base_to_names: dict[str, set[str]] = {}
     for info in model_infos:
         if info["_group_key"]:
-            base = info["_base_id"]
-            if base not in base_to_name:
-                base_to_name[base] = info["_group_key"]
+            base_to_names.setdefault(info["_base_id"], set()).add(info["_group_key"])
 
     for info in model_infos:
         if not info["_group_key"]:
             base = info["_base_id"]
-            if base in base_to_name:
-                info["_group_key"] = base_to_name[base]
-
-    # Third pass: final fallback to base_id
-    for info in model_infos:
-        if not info["_group_key"]:
-            info["_group_key"] = info["_base_id"]
+            names = base_to_names.get(base)
+            if names is None:
+                info["_group_key"] = base
+            elif len(names) == 1:
+                info["_group_key"] = next(iter(names))
+            else:
+                info["_group_key"] = info["model_id"]
 
     # Group
     groups: dict[str, list[dict]] = {}
