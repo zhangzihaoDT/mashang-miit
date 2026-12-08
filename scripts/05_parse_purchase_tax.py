@@ -29,7 +29,7 @@ import re
 from collections import OrderedDict
 from pathlib import Path
 
-from miit_paths import VEHICLE_TAX_DIR  # noqa: E402
+from miit_paths import VEHICLE_TAX_DIR, write_atomic  # noqa: E402
 
 SEP = "\x07"
 
@@ -63,9 +63,6 @@ HEADER_FIELD_MAP = {
     "驱动电机额定功率(kW)": "驱动电机额定功率_kW",
     "备注": "备注",
 }
-
-RE_ENTERPRISE = re.compile(r"(公司|厂|集团|有限)")
-
 
 def _detect_section(header_cells: list[str]) -> str | None:
     head = "\t".join(header_cells[:24])
@@ -129,28 +126,23 @@ def parse_txt(input_path: str) -> dict:
         section = _detect_section(cells)
         if not section:
             continue
-        ent_rel, layout = _group_layout(cells)
+        _, layout = _group_layout(cells)
         if not layout:
             continue
 
-        # 组起始：找第一个企业名位置（表头行内 "序号" 之后）
-        # 表头字段数 = 序号 + 所有列名 + 尾部空列；数据组紧跟表头
-        # 动态组间距：找前两个企业名出现位置之差
-        ent_positions = [i for i, c in enumerate(cells) if c and RE_ENTERPRISE.search(c) and i > 3]
-        if len(ent_positions) < 1:
+        if "备注" not in cells[:15]:
             continue
-        start = ent_positions[0]
-        stride = (ent_positions[1] - start) if len(ent_positions) > 1 else (len(cells) - start)
-
-        for base in range(start, len(cells), stride):
+        width = cells.index("备注") + 2
+        enterprise = ""
+        for start in range(width, len(cells), width):
+            base = start + 1
             if base >= len(cells):
                 break
-            rec = {}
-            for rel, fname in layout:
-                pos = base + rel
-                if pos < len(cells):
-                    rec[fname] = cells[pos]
-            if rec.get("车辆型号"):
+            enterprise = cells[base] or enterprise
+            rec = {name: cells[base + offset] for offset, name in layout
+                   if base + offset < len(cells)}
+            if re.fullmatch(r"[A-Z0-9-]+(?: +[A-Z0-9-]+)*", rec.get("车辆型号", "")) and enterprise:
+                rec["汽车生产企业名称"] = enterprise
                 result["sections"][section]["records"].append(rec)
 
     for name in _PURCHASE_SECTIONS:
@@ -162,7 +154,7 @@ def parse_txt(input_path: str) -> dict:
 def write_outputs(data: dict, output_prefix: str, out_dir: Path):
     json_path = out_dir / f"{output_prefix}.json"
     md_path = out_dir / f"{output_prefix}.md"
-    json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_atomic(json_path, json.dumps(data, ensure_ascii=False, indent=2))
     md_lines = [f"# {data['title']}\n", f"**批次**: {data['batch']} | **日期**: {data['date']}\n"]
     for name in data["section_order"]:
         recs = data["sections"][name]["records"]
@@ -173,7 +165,7 @@ def write_outputs(data: dict, output_prefix: str, out_dir: Path):
             md_lines.append("| " + " | ".join(["---"] * len(cols)) + " |")
             for r in recs[:50]:
                 md_lines.append("| " + " | ".join(str(r.get(c, "")) for c in cols) + " |")
-    md_path.write_text("\n".join(md_lines), encoding="utf-8")
+    write_atomic(md_path, "\n".join(md_lines))
 
 
 def main():
@@ -185,6 +177,8 @@ def main():
     args = parser.parse_args()
 
     data = parse_txt(args.input)
+    if not data["stats"]["total"]:
+        parser.exit(1, "未解析到有效购置税数据\n")
     if args.batch:
         data["batch"] = args.batch
     if args.date:

@@ -1,6 +1,6 @@
-# mashang-miit
+# MIIT
 
-本仓库独立维护工信部公告采集、解析、归档、核验与结构化数据。与 mashang-service 平级，不依赖其源码、虚拟环境或配置。
+本仓库是 mashang-data 的数据管道，独立维护工信部公告采集、解析、归档、核验与结构化数据。
 
 - 从本仓库根目录运行，路径统一通过 scripts/miit_paths.py 解析。
 - scripts/ 是实现，workflow/ 是配置及契约，data/ 是原始与结构化数据，reports/ 是报告，runs/ 是运行记录。

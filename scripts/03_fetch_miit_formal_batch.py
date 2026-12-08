@@ -29,11 +29,12 @@ MIIT Pipeline P3.5: Gov 正式公告抓取 + 解析 + 归档（source 层编排�
 
 import argparse
 import json
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from miit_paths import ensure_dir, miit_formal_batch_dir  # noqa: E402
+from miit_paths import VEHICLE_TAX_DIR, ensure_dir, miit_formal_batch_dir  # noqa: E402
 import eidc_parser  # noqa: E402
 import miit_formal_source as src  # noqa: E402
 
@@ -75,6 +76,28 @@ def build_manifest(batch: str, meta: dict, detail_url: str,
         "raw_product_rows": len(product_records),
         "notes": "gov_formal：miit.gov.cn 装备工业一司文件发布栏目的正式公告附件（source=miit_gov, stage=confirmed）",
     }
+
+
+def parse_tax_attachments(meta: dict, batch_dir: Path) -> None:
+    for label, batch_key, script in (
+        ("车船税", "vehicle_tax_batch", "04_parse_vehicle_tax.py"),
+        ("购置税", "purchase_tax_batch", "05_parse_purchase_tax.py"),
+    ):
+        catalog_batch = meta.get(batch_key)
+        if not catalog_batch:
+            continue
+        attachment = next((item for item in meta.get("attachments", [])
+                           if label in item.get("title", "")), None)
+        if attachment is None:
+            raise ValueError(f"未找到第 {catalog_batch} 批{label}附件")
+        text_path = batch_dir / "attachment_text_src" / Path(attachment["filename"]).with_suffix(".txt")
+        subprocess.run([
+            sys.executable, str(Path(__file__).with_name(script)),
+            "--input", str(text_path),
+            "--output", str(VEHICLE_TAX_DIR / f"车型清单_第{catalog_batch}批{label}"),
+            "--batch", str(catalog_batch),
+            "--date", meta.get("publish_date", "")[:10],
+        ], check=True)
 
 
 def run(batch: str, discovery_only: bool = False, no_download: bool = False,
@@ -132,6 +155,8 @@ def run(batch: str, discovery_only: bool = False, no_download: bool = False,
     print("[2/5] download attachments")
     for att in meta.get("attachments", []):
         doc_path = batch_dir / "attachments" / att["filename"]
+        if (offline or no_download) and not doc_path.exists():
+            continue
         dl = src.download_attachment(att["url"], doc_path, force=False)
         att["download_status"] = dl["status"]
         att["sha256"] = dl.get("sha256", "")
@@ -173,6 +198,8 @@ def run(batch: str, discovery_only: bool = False, no_download: bool = False,
     (batch_dir / "product_list.json").write_text(
         json.dumps(product_records, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"  road products: {len(product_records)}")
+
+    parse_tax_attachments(meta, batch_dir)
 
     # ── 5. import_manifest ──
     print("[5/5] write import_manifest")

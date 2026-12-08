@@ -9,10 +9,11 @@
 3. **命令速查** → [commands.md](commands.md)
 4. **批次怎么配** → [batches.yaml](batches.yaml)
 5. **数据契约** → [schemas/](schemas/)
-6. **批次索引 / 字段口径** → [docs/](docs/)
+6. **批次索引 / 字段口径** → [docs/](docs/) · [车型参数补全流程](docs/车型参数补全流程.md)
 7. **上一批踩了什么坑** → [../runs/](../runs/)
 
 8. **工作台开发与对接方案** → [V1 handoff](miit_workbench_v1_handoff.md)（待实现接口、核验、入库与验收）
+9. **车型和车系怎么逐批整理** → [车型身份体系与操作流程](docs/车型身份体系.md#逐批整理与验收)
 
 ## 主链路
 
@@ -33,6 +34,7 @@ make miit-scan BATCH=410     # P1 搜索 + 简报
 make miit-archive BATCH=410  # P2 归档全部缺失车型
 make miit-build BATCH=410    # P4 宽表
 make miit-dataset            # P4.5 统一 Dataset
+make miit-identity           # 从已入库数据刷新车型和车系归属
 make miit-report BATCH=410   # P5 分类报告
 make miit-run BATCH=410      # 一键 P1→P5（P3 车船税需手动，见 commands.md）
 ```
@@ -44,5 +46,6 @@ make miit-run BATCH=410      # 一键 P1→P5（P3 车船税需手动，见 comm
 | `batches.yaml` | 唯一批次配置（page_id/index/日期/车船税批次/文件名） |
 | `brand_watchlist.yaml` | 关注品牌清单（按分类分组） |
 | `model_name_map.json` | 车型通用名称映射（车船税缺失车型命名补充） |
+| `vehicle_registry.json` | 商业车型编号、车系成员、公告记录绑定及人工复核依据 |
 | `schemas/` | vehicle / scan / fetch_status 数据契约 |
 | `docs/` | 公告批次索引、附件字段来源汇总、历史勘探产物 |

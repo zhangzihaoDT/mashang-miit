@@ -47,6 +47,7 @@
     "battery_mass_kg": { "type": "string", "description": "电池质量原始串(kg)" },
     "battery_mass_num": { "type": "string", "description": "电池质量数值（首值）" },
     "ev_range_km": { "type": "string", "description": "纯电续航原始串(km)" },
+    "ev_range_cycle": { "type": "string", "description": "原始续航字段标注的工况，有续航但未标注时为 unknown，无续航时为空" },
     "ev_range_num": { "type": "string", "description": "纯电续航数值（首值）" },
     "battery_type": { "type": "string", "description": "储能装置种类原始文本（如 磷酸铁锂蓄电池）" },
     "battery_chemistry": {
@@ -56,8 +57,8 @@
     },
     "battery_chemistry_cn": { "type": "string", "description": "电池化学体系中文" },
     "motor_power_kw": { "type": "string", "description": "电机功率原始串(如 160/227kW)" },
-    "motor_count": { "type": "string", "description": "电机数量" },
-    "motor_total_peak_kw": { "type": "string", "description": "电机总峰值功率(kW)" },
+    "motor_count": { "type": ["integer", "string"], "description": "电机数量，源功率缺失或无法解析时为空" },
+    "motor_total_peak_kw": { "type": ["number", "string"], "description": "电机总峰值功率(kW)，源功率缺失或无法解析时为空" },
     "single_multi_motor": { "type": "string", "description": "单电机 / N电机" },
     "cell_supplier": { "type": "string", "description": "电池单体生产企业" },
     "pack_supplier": { "type": "string", "description": "电池总成生产企业" },

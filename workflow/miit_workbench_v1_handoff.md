@@ -1,8 +1,8 @@
-# mashang-miit V1：现有能力核对与开发对接方案
+# MIIT V1：现有能力核对与开发对接方案
 
-日期：2026-10-15。本文是基于本地源代码的开发交接方案，不代表接口已经实现。MIIT 已迁至与 mashang-service 平级的独立仓库 mashang-miit；本文同步迁入，由 MIIT 项目维护。
+日期：2026-10-15。本文记录当时基于本地源代码拟定的开发交接方案，当前接口以实现为准。本文由 mashang-data 下的 MIIT 项目维护。
 
-长期产品定位：`mashang-miit` 是维护汽车公告数据资产的完整业务应用。获取、解析、归档、车型身份、核验、版本、入库、检索、导出和下游消费契约属于同一产品边界；当前 V1 工作台只是其中的第一阶段。当前业务范围聚焦工信部汽车公告，历史研究模块不计入能力范围。
+长期产品定位：`MIIT` 是维护汽车公告数据资产的完整业务应用。获取、解析、归档、车型身份、核验、版本、入库、检索、导出和下游消费契约属于同一产品边界；当前 V1 工作台只是其中的第一阶段。当前业务范围聚焦工信部汽车公告，历史研究模块不计入能力范围。
 
 ## 结论
 
@@ -12,13 +12,13 @@
 
 - Fetch：兄弟仓库 mashang-fetch 的 `web/src/App.jsx`、`api.js`、`components/FetchBar.jsx`、`FileSidebar.jsx`、`PreviewPane.jsx`。
 - MIIT：`README.md`（以下 MIIT 路径均相对本仓库根目录）、`workflow/pipeline.md`、`workflow/schemas/product_master.schema.json`、`fetch_status.schema.json`、`scripts/02_archive_gov_vehicle_details.py`、`scripts/06_build_vehicle_dataset.py`。
-- 迁移时核对的 Service `jobs/config/jobs_config.json` 没有 MIIT job；Hub 接入尚未实现，不能将 Service 的 jobs CLI 宣称为 MIIT 可用的应用接口。MIIT 的应用接口和执行适配应在本仓库维护，Hub 通过明确契约调用，不回迁 Service。
+- 迁移时核对的 Service `jobs/config/jobs_config.json` 没有 MIIT job。MIIT 的应用接口和执行适配在本仓库维护。
 
 ## 复用与适配
 
 | Fetch 现有组件 | MIIT 处理 |
 |---|---|
-| Header / App 两栏外壳 | 保留布局，将产品名和副标题替换为 mashang-miit / 工信部公告 · 获取与整理 |
+| Header / App 两栏外壳 | 保留布局，将产品名和副标题替换为 MIIT / 工信部公告 · 获取与整理 |
 | FetchBar | URL 输入、忙碌及错误反馈保留；输出格式改为自动识别/公告批次/车型页面 |
 | FileSidebar | 保留列表交互；对象改为批次、候选车型及任务；导航为 Inbox/资料库/采集任务 |
 | PreviewPane | 保留预览容器和来源信息；内容改为原始公告/结构化数据/变更对比 |
@@ -117,4 +117,4 @@ B. 从 Fetch 复用外壳，接入真实任务、Inbox 与原文/结构化预览
 C. 实现绑定版本的核验、幂等入库、资料库检索与 CSV/JSON 导出。
 D. 补齐同记录修订比较、车型链接入口以及多来源冲突场景。
 
-后续软件实现从本仓库根目录启动，遵守本仓库 AGENTS.md；本文中的 API、核验与入库机制仍属待实现方案。Hub 侧运行协议以 mashang-hub 的协议文档为准，本文不代表已完成 Hub 接入。
+后续开发从本仓库根目录启动，遵守本仓库 AGENTS.md。API、核验与入库机制的当前状态以实现及 README 为准。

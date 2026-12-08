@@ -113,8 +113,8 @@ def test_408_canonical_all_passenger():
     assert all(r.get("analysis_scope") == "in_scope" for r in p408)
 
 
-def test_canonical_no_non_passenger():
-    """canonical 全表不应存在非 passenger_vehicle 记录。"""
+def test_canonical_retains_only_designated_truck():
+    """canonical 保留指定多用途货车。"""
     import csv as _csv
     import sys as _sys
     _sys.path.insert(0, str(MIIT / "scripts"))
@@ -124,4 +124,8 @@ def test_canonical_no_non_passenger():
         rows = list(_csv.DictReader(f))
     assert rows, "canonical 为空"
     non_passenger = [r for r in rows if r.get("vehicle_category") != "passenger_vehicle"]
-    assert not non_passenger, f"canonical 存在非乘用车 {len(non_passenger)} 条"
+    assert [r["vehicle_record_id"] for r in non_passenger] == ["409:QCJ103044HEV61"]
+    truck = non_passenger[0]
+    assert truck["vehicle_category"] == "commercial_vehicle"
+    assert truck["vehicle_subcategory"] == "truck"
+    assert truck["source_vehicle_type"] == "插电式混合动力多用途货车"

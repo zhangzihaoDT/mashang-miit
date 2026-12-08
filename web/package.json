@@ -1,5 +1,5 @@
 {
-  "name": "mashang-miit-preview",
+  "name": "miit-preview",
   "private": true,
   "scripts": {
     "build:markdown": "esbuild components/markdown-entry.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --legal-comments=eof --outfile=vendor/markdown.js"

@@ -40,6 +40,8 @@ from miit_paths import (  # noqa: E402
 from vehicle_record_builder import (  # noqa: E402
     parse_scan_md,
     load_tax_index,
+    load_formal_purchase_index,
+    combine_tax_evidence,
     read_brand_md,
     build_record,
     explode_variants,
@@ -71,6 +73,7 @@ def main():
     print(f"Found {len(models)} models in scan file")
 
     tax_index = load_tax_index(TAX_PATH)
+    purchase_index = load_formal_purchase_index(batch, TAX_PATH.parent)
     print(f"Tax index has {len(tax_index)} entries")
 
     records = []
@@ -83,16 +86,16 @@ def main():
         brand = m["brand"]
 
         md_data = read_brand_md(brand, mid, batch)
-        tax_data = tax_index.get(mid, {})
+        tax_data = combine_tax_evidence(tax_index.get(mid, {}), purchase_index.get(mid, {}))
 
         if md_data is None:
             missing_md.append(mid)
         if not tax_data:
             missing_tax.append(mid)
 
-        rec = build_record(m, md_data, tax_data)
+        rec = build_record(m, md_data, tax_data, batch=batch)
         # 业务分析宽表默认 passenger scope（与 canonical 同 gate，不破坏 variant explosion）
-        if not is_canonical_in_scope(rec):
+        if not is_canonical_in_scope(rec, batch, mid):
             continue
         records.append(rec)
 
@@ -137,11 +140,11 @@ def main():
     print(f"CSV written: {csv_path}")
     with open(md_path, "w", encoding="utf-8") as f:
         f.write(f"# 第{batch}批 MIIT 新车参数宽表\n\n")
-        f.write(f"**数据来源**: 附件1 企业申报详情页 + 附件2 车船税目录\n\n")
+        f.write(f"**数据来源**: 企业申报详情页 + 车船税目录 + 已归档的购置税目录\n\n")
         f.write(f"**行数(含配置展开)**: {len(records)} 行 | ")
         f.write(f"**原始车型数**: {n_original} | ")
         f.write(f"附件1缺失: {len(missing_md)} | ")
-        f.write(f"附件2缺失: {len(missing_tax)}\n\n")
+        f.write(f"税务目录均未命中: {len(missing_tax)}\n\n")
         f.write("> 备注：含 `/` 的续航/质量字段已按配置版本展开为独立行。电机功率中 `/` 表前/后双电机，不做拆分。\n\n")
 
         # Table
@@ -173,7 +176,7 @@ def main():
         f.write("\n---\n\n")
         f.write("## 数据质量\n\n")
         f.write(f"- 附件1详情页缺失的型号: {', '.join(missing_md) if missing_md else '无'}\n")
-        f.write(f"- 附件2车船税缺失的型号: {', '.join(missing_tax) if missing_tax else '无'}\n\n")
+        f.write(f"- 两份税务目录均未命中的型号: {', '.join(missing_tax) if missing_tax else '无'}\n\n")
 
         # Per-brand breakdown (deduplicated by original model)
         f.write("## 各品牌车型数量\n\n")
@@ -213,8 +216,8 @@ def main():
         # Derived metric summary — dual perspective with explicit scope
         f.write("\n## 衍生指标汇总\n\n")
         covered = sum(1 for r in _dedup_by_model(records) if r.get("tax_catalog_match_flag") == "1")
-        f.write("> **以下容量、续航、电池质量及近似电耗统计，仅覆盖附件2（车船税目录）成功匹配的"
-                f"{covered}款增程/插混车型，不包含{len(original_model_ids)-covered}款纯电车型。**\n\n")
+        f.write("> **以下容量、续航、电池质量及近似电耗统计覆盖已匹配税务目录、且有相应参数的车型。"
+                f"至少命中一份目录的型号共 {covered} 个。**\n\n")
         f.write("> 电耗指标为\u201c总电量口径近似电耗\u201d，即电池总能量\u00f7纯电续航\u00d7100，为非官方口径"
                 "（总电量≠可用电量，续航工况未统一），适用于**异常值筛查、同平台配置对比、同类车型粗略排序**，"
                 "不宜直接认定为产品官方电耗。\n\n")
@@ -251,7 +254,7 @@ def main():
                     f.write(f"- PHEV/增程（配置行 {len(phev_ranges_config)}行）平均纯电续航: {round(sum(phev_ranges_config)/len(phev_ranges_config))} km\n")
 
     print(f"MD written: {md_path}")
-    print(f"附件1缺失: {len(missing_md)}, 附件2缺失: {len(missing_tax)}")
+    print(f"附件1缺失: {len(missing_md)}, 税务目录均未命中: {len(missing_tax)}")
 
 
 if __name__ == "__main__":

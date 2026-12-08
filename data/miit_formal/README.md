@@ -101,3 +101,6 @@ python3 MIIT/scripts/06_build_vehicle_dataset.py
 | 409 | 公告2026年第21号 | 2026-08-13 | [art_4951b9…](https://www.miit.gov.cn/jgsj/zbys/wjfb/art/2026/art_4951b91392884d049c623d59387f6172.html) | 1526 | 128（49 variant 确认 + 79 formal-only） |
 
 > 第一轮只验证 409；401-408 历史回填留待后续（可优先找 MIIT formal，找不到再用 EIDC fallback）。
+
+
+第 410–413 批已归档三份正式附件和产品清单，正式车船税解析件置于各批次的 `structured_tax/`。购置税数据按完整申报型号补充公示车型的参数，车型的公告阶段由道路机动车辆产品清单决定。

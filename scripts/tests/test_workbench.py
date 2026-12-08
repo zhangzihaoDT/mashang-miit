@@ -112,7 +112,9 @@ def test_api_and_evidence(tmp_path):
         return urlopen(request, timeout=5)
     try:
         page = call('/').read().decode()
-        assert 'mashang-miit' in page and 'class="brand-icon"' in page
+        assert '<title>MIIT</title>' in page
+        assert '<h1>MIIT</h1>' in page
+        assert 'class="brand-icon"' in page
         for asset, mime, magic in [('brand.png', 'image/png', b'\x89PNG'), ('favicon.gif', 'image/gif', b'GIF')]:
             with call('/' + asset) as response:
                 assert response.headers['Content-Type'] == mime

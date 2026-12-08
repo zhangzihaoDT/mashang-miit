@@ -49,20 +49,23 @@ from miit_paths import (  # noqa: E402
 )
 from vehicle_record_builder import (  # noqa: E402
     parse_scan_md,
+    split_variant_values,
     load_tax_index,
+    load_formal_purchase_index,
+    combine_tax_evidence,
     read_brand_md,
     build_record,
     build_eidc_record,
     match_eidc_enrichment,
     classify_source_record,
     is_canonical_in_scope,
-    CANONICAL_VEHICLE_CATEGORY,
     derive_metrics,
     resolve_name,
     merge_rows_by_key,
     apply_formal_confirmation,
 )
 from report_common import load_name_map  # noqa: E402
+from vehicle_identity import publish as publish_identity
 
 MIIT_URL_BASE = "https://www.miit.gov.cn"
 
@@ -131,7 +134,7 @@ PARAM_COLUMNS = [
     "curb_weight_kg", "curb_weight_num",
     "battery_capacity_kwh", "battery_capacity_num",
     "battery_mass_kg", "battery_mass_num",
-    "ev_range_km", "ev_range_num",
+    "ev_range_km", "ev_range_num", "ev_range_cycle",
     "battery_type", "battery_chemistry", "battery_chemistry_cn",
     # 电机
     "motor_power_kw", "motor_count", "motor_total_peak_kw", "single_multi_motor",
@@ -157,12 +160,18 @@ def parse_scan_models(path: Path) -> list[dict]:
     return parse_scan_md(path)
 
 
+def _range_cycle(raw: str) -> str:
+    """Only label cycles explicitly indicated by the source range field."""
+    cycles = sorted(set(re.findall(r"(?<![A-Z])(?:WLTC|CLTC(?:-P)?|NEDC)(?![A-Z])", raw.upper())))
+    return "/".join(cycles) if cycles else ("unknown" if raw.strip() else "")
+
+
 def _multi_count(*values: str) -> int:
     """多值字段的配置版本数（按 '/' 分隔），无多值返回 1。"""
     n = 1
     for v in values:
         if v and "/" in v:
-            n = max(n, len(v.split("/")))
+            n = max(n, len(split_variant_values(v)))
     return n
 
 
@@ -191,22 +200,27 @@ def build_rows(batch: str, name_map: dict) -> tuple[list[dict], list[dict]]:
     models = parse_scan_models(scan_path(batch))
     tax_index = load_tax_index(tax_json_path(batch))
 
+    purchase_index = load_formal_purchase_index(batch, VEHICLE_TAX_DIR)
+
     master_rows, param_rows = [], []
     for m in models:
         mid = m["model_id"]
         md = read_brand_md(m["brand"], mid, batch)
         tax = tax_index.get(mid, {})
-        rec = build_record(m, md, tax)
+        purchase = purchase_index.get(mid, {})
+        combined_tax = combine_tax_evidence(tax, purchase)
+        rec = build_record(m, md, combined_tax, batch=batch)
 
         # canonical scope gate：仅乘用车进入 canonical（Gov/EIDC 同一规则）
-        if not is_canonical_in_scope(rec):
+        if not is_canonical_in_scope(rec, batch, mid):
             continue
 
         vid = vehicle_record_id(batch, mid)
 
-        common_name = resolve_name(tax, mid, name_map)
+        common_name = resolve_name(tax, mid, name_map) or resolve_name(purchase, mid, {})
 
-        tax_match = rec.get("tax_catalog_match_flag", "0")
+        tax_match = "1" if tax else "0"
+        purchase_match = "1" if purchase else "0"
 
         publish_date = cfg.get("notice_date", "")
         if not isinstance(publish_date, str):
@@ -239,17 +253,17 @@ def build_rows(batch: str, name_map: dict) -> tuple[list[dict], list[dict]]:
             "source_section": "",
             # Gov 公示 batch 已附 P3 车船税 → vehicle_tax_match_flag = tax_match
             "vehicle_tax_match_flag": tax_match,
-            "purchase_tax_match_flag": "0",
+            "purchase_tax_match_flag": purchase_match,
             # Gov 公示 P1 scan 一行一车型，无重复 view
             "multi_enterprise_count": "1",
             "multi_brand_flag": "0",
-            "tax_catalog_match_flag": tax_match,
+            "tax_catalog_match_flag": "1" if tax or purchase else "0",
         })
 
         # 衍生指标（首值口径，多值字段保留原始串）
         derive_metrics(rec)
 
-        tax_section = tax.get("_tax_section", "")
+        tax_section = tax.get("_tax_section", "") or purchase.get("_purchase_section", "")
 
         param_rows.append({
             "vehicle_record_id": vid,
@@ -281,6 +295,7 @@ def build_rows(batch: str, name_map: dict) -> tuple[list[dict], list[dict]]:
             "battery_mass_num": rec.get("电池质量_num", ""),
             "ev_range_km": rec.get("纯电续航(km)", ""),
             "ev_range_num": rec.get("纯电续航_num", ""),
+            "ev_range_cycle": _range_cycle(rec.get("纯电续航(km)", "")),
             "battery_type": rec.get("电池类型", ""),
             "battery_chemistry": rec.get("battery_chemistry", ""),
             "battery_chemistry_cn": rec.get("battery_chemistry_cn", ""),
@@ -303,7 +318,7 @@ def build_rows(batch: str, name_map: dict) -> tuple[list[dict], list[dict]]:
                 rec.get("电池容量(kWh)", ""), rec.get("电池质量(kg)", ""),
                 rec.get("纯电续航(km)", ""), rec.get("整备质量(kg)", "")),
             "vehicle_tax_match_flag": tax_match,
-            "purchase_tax_match_flag": "0",
+            "purchase_tax_match_flag": purchase_match,
             "metric_scope": rec.get("metric_scope", ""),
             "source_detail": (md or {}).get("_md_file", "") if md else "",
             "source_tax": tax_section,
@@ -387,7 +402,7 @@ def build_confirmed_rows(batch: str, archive_dir: Path,
         if not valid:
             continue
         cat, _sub = classify_source_record(sr)
-        if cat != CANONICAL_VEHICLE_CATEGORY:
+        if not is_canonical_in_scope({"vehicle_category": cat}, batch, _mc):
             continue
         passenger_records.append((_mc, sr))
 
@@ -397,13 +412,19 @@ def build_confirmed_rows(batch: str, archive_dir: Path,
         by_model.setdefault(_mc, []).append(sr)
 
     tax_index, purchase_index = _load_eidc_tax_purchase_index(batch, manifest)
+    is_gov_formal = archive_dir == MIIT_FORMAL_DIR
+    if is_gov_formal:
+        purchase_index = load_formal_purchase_index(batch, VEHICLE_TAX_DIR)
 
     master_rows, param_rows = [], []
 
     for mid, sr_group in by_model.items():
         # 主记录：首条申报；其余合并 product_name / 标记 multi_enterprise / multi_brand
         first = sr_group[0]
-        if tax_index or purchase_index:
+        if is_gov_formal:
+            # 正式附件的基码可确认身份。税务参数只使用完整型号证据。
+            tax_rec, pur_rec = tax_index.get(mid, {}), purchase_index.get(mid, {})
+        elif tax_index or purchase_index:
             tax_rec, pur_rec = match_eidc_enrichment(mid, tax_index, purchase_index)
         else:
             tax_rec, pur_rec = {}, {}
@@ -487,6 +508,7 @@ def build_confirmed_rows(batch: str, archive_dir: Path,
             "battery_mass_kg": rec.get("battery_mass_kg", ""),
             "battery_mass_num": rec.get("battery_mass_num") if rec.get("battery_mass_num") is not None else "",
             "ev_range_km": rec.get("ev_range_km", ""),
+            "ev_range_cycle": _range_cycle(rec.get("ev_range_km", "")),
             "ev_range_num": rec.get("ev_range_num") if rec.get("ev_range_num") is not None else "",
             "battery_type": "", "battery_chemistry": "", "battery_chemistry_cn": "",
             "motor_power_kw": "", "motor_count": "", "motor_total_peak_kw": "", "single_multi_motor": "",
@@ -605,6 +627,8 @@ def main():
     master_rows.sort(key=lambda r: r["vehicle_record_id"])
     param_rows.sort(key=lambda r: r["vehicle_record_id"])
 
+    identity = publish_identity(out_dir, master_rows, param_rows)
+    print(f"  vehicle_identity: {identity['all']['records']} records")
     write_table(out_dir, "product_master", master_rows, MASTER_COLUMNS)
     write_table(out_dir, "vehicle_parameter", param_rows, PARAM_COLUMNS)
 

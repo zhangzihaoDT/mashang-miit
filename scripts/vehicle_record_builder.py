@@ -52,15 +52,15 @@ def normalize_battery_chemistry(raw: str) -> tuple[str, str, bool]:
 
 # ── Motor power parsing ──
 
-def parse_motor_power(raw: str) -> tuple[int, list[float], float]:
+def parse_motor_power(raw: str) -> tuple[int | None, list[float], float | None]:
     """Return (motor_count, power_list, total_peak_kw)."""
     if not raw:
-        return 0, [], 0.0
+        return None, [], None
     cleaned = raw.replace('kW', '').strip()
     nums = re.findall(r'(\d+(?:\.\d+)?)', cleaned)
-    powers = [float(n) for n in nums if float(n) > 1]
+    powers = [float(n) for n in nums if float(n) > 0]
     if not powers:
-        return 0, [], 0.0
+        return None, [], None
     return len(powers), powers, round(sum(powers), 1)
 
 
@@ -180,12 +180,22 @@ def resolve_analysis_scope(vehicle_category: str) -> str:
 CANONICAL_VEHICLE_CATEGORY = "passenger_vehicle"
 
 
-def is_canonical_in_scope(record: dict) -> bool:
-    """Return True if record 应进入 canonical（vehicle_category == passenger_vehicle）。
+# 409 批方程豹鲨鱼保留在车型数据中，含正式公告使用的基码。
+_RETAINED_TRUCK_MODELS = {("409", "QCJ103044HEV61"), ("409", "QCJ1030")}
 
-    统一 scope gate：Gov / EIDC 两条 source branch 共用一个规则。
-    """
-    return (record or {}).get("vehicle_category") == CANONICAL_VEHICLE_CATEGORY
+
+def is_canonical_in_scope(record: dict | None, batch: str = "", model_code: str = "") -> bool:
+    category = (record or {}).get("vehicle_category")
+    return category == CANONICAL_VEHICLE_CATEGORY or (
+        category == "commercial_vehicle" and (batch, model_code) in _RETAINED_TRUCK_MODELS
+    )
+
+
+def classify_vehicle_record(source_type: str, catalog_no: str, batch: str,
+                            model_code: str) -> tuple[str, str]:
+    if (batch, model_code) in _RETAINED_TRUCK_MODELS and "多用途货车" in source_type:
+        return "commercial_vehicle", "truck"
+    return classify_vehicle_type(source_type, catalog_no)
 
 
 # ── 观测优先级（proposed → confirmed 事实确认）─────────────────────
@@ -328,7 +338,14 @@ def apply_formal_confirmation(rows: list[dict],
         promoted["source"] = best.get("source", "")
         promoted["stage"] = best.get("stage", "")
         promoted["observation_id"] = f"{p['vehicle_record_id']}:{best.get('stage', '')}"
-        _fill_missing(promoted, best)
+        if p.get("model_code") == best.get("model_code"):
+            _fill_missing(promoted, best)
+        else:
+            # 基码用于确认身份。保留可从正式目录追溯的分类和章节信息。
+            _fill_missing(promoted, {key: best.get(key) for key in (
+                "catalog_no", "source_section", "source_vehicle_type", "vehicle_category",
+                "vehicle_subcategory", "analysis_scope", "common_name",
+            )})
         out.append(promoted)
         # consume matched base only（同基码，跨 source）
         consumed.add((batch, best.get("model_code", "")))
@@ -348,7 +365,8 @@ def classify_source_record(source_record: dict) -> tuple[str, str]:
                 or source_record.get("product_name_raw")
                 or source_record.get("product_name") or "")
     catalog_no = source_record.get("catalog_no_raw") or source_record.get("catalog_no") or ""
-    return classify_vehicle_type(src_type, catalog_no)
+    return classify_vehicle_record(src_type, catalog_no, str(source_record.get("batch_no", "")),
+                                   source_record.get("model_code_raw") or source_record.get("model_code") or "")
 
 
 # ── Supplier grouping ──
@@ -428,6 +446,38 @@ def load_tax_index(path: Path) -> dict:
                 index[mid].update(rec)
                 index[mid]["_tax_section"] = sec_name
     return index
+
+
+def load_formal_purchase_index(batch: str, tax_dir: Path) -> dict:
+    """Index unambiguous passenger entries by full model code."""
+    from miit_paths import miit_formal_batch_dir
+
+    manifest = miit_formal_batch_dir(batch) / "import_manifest.json"
+    if not manifest.exists():
+        return {}
+    catalog = json.loads(manifest.read_text()).get("purchase_tax_batch", "")
+    path = tax_dir / f"车型清单_第{catalog}批购置税.json"
+    if not catalog or not path.exists():
+        return {}
+
+    index, ambiguous = {}, set()
+    for section, group in json.loads(path.read_text())["sections"].items():
+        for record in group["records"]:
+            model = record.get("车辆型号")
+            product = record.get("产品名称", "")
+            retained_truck = ((batch, model) in _RETAINED_TRUCK_MODELS
+                              and "多用途货车" in product)
+            if not model or not (retained_truck or any(term in product for term in ("乘用车", "轿车"))):
+                continue
+            evidence = {**record, "_purchase_section": section}
+            if model in index and index[model] != evidence:
+                ambiguous.add(model)
+            index[model] = evidence
+    return {model: record for model, record in index.items() if model not in ambiguous}
+
+
+def combine_tax_evidence(vehicle_tax: dict, purchase_tax: dict) -> dict:
+    return {**purchase_tax, **{key: value for key, value in vehicle_tax.items() if value}}
 
 
 # ── P2 详情页 .md 解析 ──
@@ -576,7 +626,7 @@ def parse_dims(text: str) -> dict:
 
 # ── 标准字段构建 ──
 
-def build_record(model: dict, md: dict | None, tax: dict) -> dict:
+def build_record(model: dict, md: dict | None, tax: dict, *, batch: str = "") -> dict:
     """Merge one model into a wide record with all fields + derived metrics."""
     r = {}
 
@@ -591,7 +641,7 @@ def build_record(model: dict, md: dict | None, tax: dict) -> dict:
     if not src_type and md:
         src_type = md.get("产品名称", "")
     r["source_vehicle_type"] = src_type
-    vcat, vsub = classify_vehicle_type(src_type)
+    vcat, vsub = classify_vehicle_record(src_type, "", batch, model["model_id"])
     r["vehicle_category"] = vcat
     r["vehicle_subcategory"] = vsub
     r["analysis_scope"] = resolve_analysis_scope(vcat)
@@ -621,6 +671,8 @@ def build_record(model: dict, md: dict | None, tax: dict) -> dict:
                     power = "混合动力(HEV)"
             elif "燃料电池" in name:
                 power = "燃料电池"
+            elif fuel.strip() == "汽油":
+                power = "汽油"
     mid = model["model_id"]
     pname = model["product_name"]
     if "REEV" in mid.upper() or "增程" in pname:
@@ -669,10 +721,10 @@ def build_record(model: dict, md: dict | None, tax: dict) -> dict:
                     motor = m_pk.group(1) + "kW"
     r["电机功率(kW)"] = motor
     m_count, m_list, m_total = parse_motor_power(motor)
-    r["motor_count"] = m_count
+    r["motor_count"] = m_count if m_count is not None else ""
     r["motor_power_list"] = " / ".join(str(p) for p in m_list) if m_list else ""
-    r["motor_total_peak_kw"] = m_total
-    r["single_multi_motor"] = "单电机" if m_count == 1 else f"{m_count}电机" if m_count > 1 else ""
+    r["motor_total_peak_kw"] = m_total if m_total is not None else ""
+    r["single_multi_motor"] = "单电机" if m_count == 1 else f"{m_count}电机" if m_count and m_count > 1 else ""
 
     # ── 电芯/总成供应商 (from md) ──
     supplier = ""
@@ -783,8 +835,12 @@ def build_record(model: dict, md: dict | None, tax: dict) -> dict:
         r["metric_scope"] = "全数据"
     elif "纯电动" in power_type and "混合" not in power_type:
         r["metric_scope"] = "待购置税目录（纯电乘用车电池/续航待购置税目录批次补充）"
-    elif "HEV" in power_type or "混合动力" in power_type:
+    elif "HEV" in power_type or ("混合动力" in power_type and "插电式" not in power_type):
         r["metric_scope"] = "HEV（非插电混合动力，附件2车船税目录不含，属预期）"
+    elif "插电式" in power_type:
+        r["metric_scope"] = "待购置税目录（插电式车型电池/续航待补）"
+    elif power_type == "汽油":
+        r["metric_scope"] = "电池容量/纯电续航不适用（汽油）"
     else:
         r["metric_scope"] = "数据缺失"
 
@@ -877,7 +933,7 @@ def build_eidc_record(source_record: dict, tax_rec: dict | None = None,
     catalog_no = source_record.get("catalog_no_raw") or ""
     r["source_vehicle_type"] = src_type
     r["catalog_no"] = catalog_no
-    vcat, vsub = classify_vehicle_type(src_type, catalog_no)
+    vcat, vsub = classify_source_record(source_record)
     r["vehicle_category"] = vcat
     r["vehicle_subcategory"] = vsub
     r["analysis_scope"] = resolve_analysis_scope(vcat)
@@ -1021,38 +1077,19 @@ def _compute_derived(r: dict, bat_energy: float | None, bat_mass: float | None,
 
 # ── 多配置展开（宽表用）──
 
-def _split_variant_values(values: list[str]) -> list[list[float | None]]:
-    """Parse multi-value fields (e.g. '380/375') and align variants."""
-    parsed = []
-    max_parts = 1
-    for v in values:
-        if not v or not v.strip():
-            parsed.append([None])
-            continue
-        v = v.strip()
-        parts = [p.strip() for p in v.split("/")]
-        nums = []
-        for p in parts:
-            p = p.split("±")[0].split("（")[0].split("(")[0].strip()
-            try:
-                nums.append(float(p))
-            except ValueError:
-                nums.append(None)
-        if not nums:
-            nums = [None]
-        parsed.append(nums)
-        max_parts = max(max_parts, len(nums))
-
-    variants = []
-    for i in range(max_parts):
-        variant = []
-        for nums in parsed:
-            if i < len(nums):
-                variant.append(nums[i])
-            else:
-                variant.append(nums[0] if nums else None)
-        variants.append(variant)
-    return variants
+def split_variant_values(value: str) -> list[str]:
+    """Split configuration values at slashes outside parenthesized annotations."""
+    parts = []
+    depth = start = 0
+    for i, char in enumerate(value):
+        if char in "(（":
+            depth += 1
+        elif char in ")）":
+            depth = max(depth - 1, 0)
+        elif char == "/" and depth == 0:
+            parts.append(value[start:i].strip())
+            start = i + 1
+    return [*parts, value[start:].strip()]
 
 
 def explode_variants(records: list[dict]) -> tuple[list[dict], set[str]]:
@@ -1066,33 +1103,23 @@ def explode_variants(records: list[dict]) -> tuple[list[dict], set[str]]:
     expanded = []
     for r in records:
         original_ids.add(r.get("产品型号", ""))
-        raw_range = r.get("电池容量(kWh)", "")
-        raw_mass = r.get("电池质量(kg)", "")
-        raw_elec = r.get("纯电续航(km)", "")
-        raw_curb = r.get("整备质量(kg)", "")
+        fields = ("电池容量(kWh)", "电池质量(kg)", "纯电续航(km)", "整备质量(kg)")
+        parts = [split_variant_values(r.get(field, "") or "") for field in fields]
+        count = max(map(len, parts))
 
-        has_multi = any("/" in v for v in [raw_range, raw_mass, raw_elec, raw_curb] if v)
-
-        if not has_multi:
-            be = r.get("_bat_energy_num")
-            bm = r.get("_bat_mass_num")
-            er = r.get("_range_num")
-            cw = r.get("_curb_num")
-            _compute_derived(r, be, bm, er, cw)
+        if count == 1:
+            _compute_derived(r, r.get("_bat_energy_num"), r.get("_bat_mass_num"),
+                             r.get("_range_num"), r.get("_curb_num"))
             expanded.append(r)
-        else:
-            variants = _split_variant_values([raw_range, raw_mass, raw_elec, raw_curb])
-            for i, (be_val, bm_val, er_val, cw_val) in enumerate(variants):
-                vr = dict(r)
-                tag = f"#{i+1}" if len(variants) > 1 else ""
-                if tag:
-                    vr["产品型号"] = r["产品型号"] + tag
-                vr["电池容量(kWh)"] = str(be_val) if be_val is not None else r.get("电池容量(kWh)", "")
-                vr["电池质量(kg)"] = str(bm_val) if bm_val is not None else r.get("电池质量(kg)", "")
-                vr["纯电续航(km)"] = str(er_val) if er_val is not None else r.get("纯电续航(km)", "")
-                vr["整备质量(kg)"] = str(cw_val) if cw_val is not None else r.get("整备质量(kg)", "")
-                _compute_derived(vr, be_val, bm_val, er_val, cw_val)
-                expanded.append(vr)
+            continue
+
+        for i in range(count):
+            values = [options[i] if i < len(options) else options[0] for options in parts]
+            vr = {**r, **dict(zip(fields, values))}
+            vr["产品型号"] = f'{r["产品型号"]}#{i + 1}'
+            _, vr["_bat_mass_lo"], vr["_bat_mass_hi"] = parse_tolerance(values[1])
+            _compute_derived(vr, *(parse_num(value) for value in values))
+            expanded.append(vr)
     return expanded, original_ids
 
 

@@ -121,6 +121,11 @@ def parse_road_products(text: str, batch_no: str = "") -> list[dict]:
         n = len(rest)
         while j + 4 < n:
             ent = rest[j]
+            # 某些表格保留企业分组的序号单元格，例如第 413 批。
+            if (ent.isdecimal() and j + 5 < n
+                    and RE_ENTERPRISE_SUFFIX.search(rest[j + 1])):
+                j += 1
+                continue
             # 跳过空分隔符（Word 合并单元格余留）
             if not ent and j + 5 < n:
                 j += 1

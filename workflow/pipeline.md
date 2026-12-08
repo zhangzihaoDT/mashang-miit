@@ -370,14 +370,15 @@ python3 MIIT/scripts/06_build_vehicle_dataset.py                          # cano
 - 与 EIDC 定位：**MIIT formal = primary final source；EIDC formal = fallback / historical support**。
   同批同时存在时 canonical 取 MIIT formal（`MIIT formal > EIDC formal > Gov proposed`）。
 
-### 观测时间轴（401–411）
+### 数据集分类与入库版本（401–414）
+
+项目按批次走过的入库路径划分为 [两个数据集](../README.md#按入库路径划分的数据集)：401–408 批走 EIDC 正式公告附件入库路径，409–414 批走工信部公示采集及报告路径。第 409 批补入正式公告后仍归在工信部公示采集数据集。
 
 | 批次 | source | stage | 说明 |
 |------|--------|-------|------|
 | 401–408 | eidc | confirmed | EIDC 正式公告（全部 fresh rebuild） |
-| 409 | miit_gov | confirmed | MIIT 正式公告（`/jgsj/zbys/wjfb/`，2026-08-13）+ EIDC 同批未来 fallback |
-| 410–411 | miit_gov | proposed | 当前 Gov 新车公示（拟发布） |
-| 410–411 未来 | miit_gov / eidc | confirmed | 正式公告发布后形成 confirmed |
+| 409 | miit_gov | confirmed | 项目优先采用已入库的 MIIT 正式公告（2026-08-13），同时保留公示归档 |
+| 410–414 | miit_gov | proposed | 当前主表采用已入库的工信部新车公示 |
 
 ## source / stage 语义与 canonical merge
 
@@ -561,3 +562,7 @@ reports/batch_410/category_report/
 - 报告模板可配置（商用车 vs 乘用车）
 - 纯电车型容量/续航：接入减免车辆购置税的新能源汽车车型目录
 - `model_name_map.json` 自动更新（公示后跟踪媒体报道自动补充命名）
+
+## 06 的跨批次车型身份索引
+
+两张规范表继续按 `vehicle_record_id` 保留批次版本。06 同时输出 `vehicle_identity` 和 `vehicle_catalog`。按市场车型、完整型号、覆盖批次查询时使用这两张派生表。详情见[车型身份体系](docs/车型身份体系.md)。已有数据可执行 `make miit-identity` 单独刷新，公示和正式状态不变。

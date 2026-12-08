@@ -42,6 +42,10 @@ miit-build:
 miit-dataset:
 	$(PY) $(MIIT_ROOT)/scripts/06_build_vehicle_dataset.py
 
+.PHONY: miit-identity
+miit-identity:
+	$(PY) $(MIIT_ROOT)/scripts/vehicle_identity.py
+
 miit-eidc-fetch:
 	$(PY) $(MIIT_ROOT)/scripts/03_fetch_eidc_batch.py --batch $(BATCH)
 

@@ -75,11 +75,15 @@ def test_canonical_identity_unique_and_passenger():
             f"{batch}: 存在非 passenger 记录"
 
 
-def test_canonical_no_non_passenger():
-    """canonical 全表无非 passenger。"""
+def test_canonical_retains_only_designated_truck():
+    """canonical 保留指定多用途货车。"""
     rows = _canonical_rows()
     non_passenger = [r for r in rows if r.get("vehicle_category") != "passenger_vehicle"]
-    assert not non_passenger, f"canonical 存在非乘用车 {len(non_passenger)} 条"
+    assert [r["vehicle_record_id"] for r in non_passenger] == ["409:QCJ103044HEV61"]
+    truck = non_passenger[0]
+    assert truck["vehicle_category"] == "commercial_vehicle"
+    assert truck["vehicle_subcategory"] == "truck"
+    assert truck["source_vehicle_type"] == "插电式混合动力多用途货车"
 
 
 def test_passenger_param_coverage():

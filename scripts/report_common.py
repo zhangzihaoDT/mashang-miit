@@ -59,7 +59,7 @@ def read_md(md_path: Path) -> dict:
     return data
 
 
-def load_tax_index(tax_path: str) -> dict:
+def load_tax_index(tax_path: str, batch: str = "") -> dict:
     """Index 车船税 JSON records by 产品型号"""
     data = json.loads(Path(tax_path).read_text(encoding="utf-8"))
     indexed = {}
@@ -68,6 +68,11 @@ def load_tax_index(tax_path: str) -> dict:
             model = rec.get("产品型号", "")
             if model:
                 indexed[model] = rec
+    if batch:
+        from vehicle_record_builder import combine_tax_evidence, load_formal_purchase_index
+
+        for model, purchase in load_formal_purchase_index(batch, Path(tax_path).parent).items():
+            indexed[model] = combine_tax_evidence(indexed.get(model, {}), purchase)
     return indexed
 
 
@@ -104,14 +109,14 @@ def _parse_dims(dim_str: str) -> dict[str, str]:
 PARAM_ORDER = [
     "长(mm)", "宽(mm)", "高(mm)", "轴距(mm)",
     "申报动力形式", "增程器", "驱动电机",
-    "电池类型", "电池容量", "纯电续航（WLTC）", "电芯及电池总成",
+    "电池类型", "电池容量", "纯电续航（目录）", "电芯及电池总成",
     "座位数", "整备质量",
 ]
 
 GROUP_INLINE = {"长(mm)", "宽(mm)", "高(mm)", "轴距(mm)"}
 GROUP_TABLE = {
     "申报动力形式", "增程器", "驱动电机",
-    "电池类型", "电池容量", "纯电续航（WLTC）", "电芯及电池总成",
+    "电池类型", "电池容量", "纯电续航（目录）", "电芯及电池总成",
     "座位数", "整备质量",
 }
 
@@ -189,9 +194,9 @@ def extract_all_params(md_data: dict, model_id: str, tax_index: dict) -> Ordered
     if be:
         p["电池容量"] = f"{be}kWh"
 
-    wltc = tax_rec.get("纯电动续驶里程_km", "")
-    if wltc:
-        p["纯电续航（WLTC）"] = f"{wltc}km"
+    catalog_range = tax_rec.get("纯电动续驶里程_km", "")
+    if catalog_range:
+        p["纯电续航（目录）"] = f"{catalog_range} km"
 
     passengers = md_data.get("额定载客_人", "")
     if not passengers:
@@ -213,8 +218,8 @@ def extract_all_params(md_data: dict, model_id: str, tax_index: dict) -> Ordered
     if p.get("申报动力形式") == "纯电动":
         if "电池容量" not in p:
             p["电池容量"] = "待购置税目录"
-        if "纯电续航（WLTC）" not in p:
-            p["纯电续航（WLTC）"] = "待购置税目录"
+        if "纯电续航（目录）" not in p:
+            p["纯电续航（目录）"] = "待购置税目录"
 
     return p
 
@@ -247,7 +252,7 @@ def discover_models(brand: str = "", tax_index: dict | None = None,
             "md_data": md_data,
             "params": params,
             "product_name": product_name,
-            "product_short": product_name.replace("插电式增程混合动力", "").replace("插电式混合动力", "") if product_name else "",
+            "product_short": product_name if "多用途货车" in product_name else product_name.replace("插电式增程混合动力", "").replace("插电式混合动力", "") if product_name else "",
             "tax_rec": tax_rec,
         })
     return model_infos
