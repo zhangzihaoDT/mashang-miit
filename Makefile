@@ -20,8 +20,9 @@ export NOTICE_URL BATCH
 MIIT_ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 # 优先使用本仓库独立 venv；否则回退系统 python3
 PY ?= $(if $(wildcard $(MIIT_ROOT)/.venv/bin/python),$(MIIT_ROOT)/.venv/bin/python,python3)
+TIPMIX_PY ?= $(if $(wildcard $(MIIT_ROOT)/../../mashang-service/.venv/bin/python),$(MIIT_ROOT)/../../mashang-service/.venv/bin/python,$(PY))
 
-.PHONY: miit-scan miit-archive miit-archive-retry miit-enrich miit-build miit-dataset miit-eidc-fetch miit-formal-fetch miit-eidc-tax miit-report miit-run test
+.PHONY: miit-scan miit-archive miit-archive-retry miit-enrich miit-build miit-dataset miit-eidc-fetch miit-formal-fetch miit-eidc-tax miit-report miit-run miit-tipmix-match test
 
 miit-scan:
 	$(PY) $(MIIT_ROOT)/scripts/01_scan_gov_batch.py --batch $(BATCH)
@@ -45,6 +46,10 @@ miit-dataset:
 .PHONY: miit-identity
 miit-identity:
 	$(PY) $(MIIT_ROOT)/scripts/vehicle_identity.py
+
+# Cross-dataset analysis; reads local MIIT and mashang-service assets, writes reports only.
+miit-tipmix-match:
+	$(TIPMIX_PY) $(MIIT_ROOT)/scripts/match_miit_tipmix.py
 
 miit-eidc-fetch:
 	$(PY) $(MIIT_ROOT)/scripts/03_fetch_eidc_batch.py --batch $(BATCH)

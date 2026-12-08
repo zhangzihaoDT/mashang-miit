@@ -84,6 +84,8 @@ CLI 保留从官方来源到结构化数据和报告的处理链路：
 
 CLI 命令见 [命令速查](workflow/commands.md)，来源规则、身份和合并契约见 [管线说明](workflow/pipeline.md)。CLI 业务命令可能采集网络数据或重写正式产物，不用于软件验证。
 
+MIIT 与 mashang-service TP&MIX-ways 的车型及动力形式匹配是独立的只读分析，运行 `make miit-tipmix-match`，规则和统计口径见[匹配说明](workflow/docs/MIIT与TIPMIX动力形式匹配.md)。
+
 ## 项目结构与存储
 
 | 路径 | 内容 |

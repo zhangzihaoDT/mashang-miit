@@ -1,0 +1,48 @@
+version: 1
+description: >-
+  MIIT pilot_parameters 与 TP&MIX-ways model_monthly 的车型及动力形式匹配规则。
+  采用动力形式语义等价映射；禁止仅凭新能源等上位分类兼容。
+energy_type_mapping:
+  纯电动:
+    tipmix_fuel_type: [纯电动]
+    status: direct
+  插电式混合动力:
+    tipmix_fuel_type: [插电式混合动力]
+    status: direct
+  插电式增程混合动力:
+    tipmix_fuel_type: [增程型电动]
+    status: preferred_review
+  混合动力(HEV):
+    tipmix_fuel_type: [非插电式混合动力]
+    status: direct
+  HEV:
+    tipmix_fuel_type: [非插电式混合动力]
+    status: direct
+  汽油:
+    tipmix_fuel_type: [汽油]
+    status: direct
+  柴油:
+    tipmix_fuel_type: [柴油]
+    status: direct
+  燃料电池:
+    tipmix_fuel_type: [燃料电池]
+    status: direct
+  未映射:
+    tipmix_fuel_type: []
+    status: unmapped
+  非插电式增程型电动:
+    tipmix_fuel_type: [非插电式增程型电动]
+    status: independent
+brand_aliases:
+  问界: AITO
+  爱咖: iCAR
+matching:
+  # Compare the MIIT vehicle name to either TIPMIX vehicle name field.
+  exact_fields: [model, sub_model]
+  # Prefix/name containment only creates a review candidate, never an automatic match.
+  approximate_fields: [model, sub_model]
+  approximate: prefix_or_containment
+  normalization: NFKC_casefold_remove_whitespace_and_common_punctuation
+  count_by: [vehicle_id, energy_type]
+  allow_cross_brand: false
+  require_tipmix_observed_rows: true

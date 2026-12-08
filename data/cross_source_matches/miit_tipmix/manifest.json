@@ -1,0 +1,93 @@
+{
+  "rule_version": 1,
+  "miit_source": "/Users/zihao_/Documents/github/mashang-data/MIIT/data/vehicle_parameters/pilot_parameters.csv",
+  "tipmix_source": "/Users/zihao_/Documents/github/mashang-service/dataset/TP&MIX-ways/parquet/model_monthly.parquet",
+  "tipmix_brand_model_fuel_rows": 2810,
+  "source_sha256": {
+    "miit": "2bfe59aedb5cf27714414794f3a915fd720473d204767cf9e57ebfa1a89846fe",
+    "tipmix": "ba9f1cf06e7a77048e3a4432d8f0b17b2ee4947ecb526fd27ee7fc6c7bb97370"
+  },
+  "tipmix_latest_month": "2026-10",
+  "count_unit": "unique vehicle_id + energy_type",
+  "total_pairs": 85,
+  "exact_pairs": 12,
+  "review_pairs": 8,
+  "unmatched_pairs": 65,
+  "match_status_counts": {
+    "unmatched": 65,
+    "review": 8,
+    "exact": 12
+  },
+  "energy_mapping": {
+    "纯电动": {
+      "tipmix_fuel_type": [
+        "纯电动"
+      ],
+      "status": "direct"
+    },
+    "插电式混合动力": {
+      "tipmix_fuel_type": [
+        "插电式混合动力"
+      ],
+      "status": "direct"
+    },
+    "插电式增程混合动力": {
+      "tipmix_fuel_type": [
+        "增程型电动"
+      ],
+      "status": "preferred_review"
+    },
+    "混合动力(HEV)": {
+      "tipmix_fuel_type": [
+        "非插电式混合动力"
+      ],
+      "status": "direct"
+    },
+    "HEV": {
+      "tipmix_fuel_type": [
+        "非插电式混合动力"
+      ],
+      "status": "direct"
+    },
+    "汽油": {
+      "tipmix_fuel_type": [
+        "汽油"
+      ],
+      "status": "direct"
+    },
+    "柴油": {
+      "tipmix_fuel_type": [
+        "柴油"
+      ],
+      "status": "direct"
+    },
+    "燃料电池": {
+      "tipmix_fuel_type": [
+        "燃料电池"
+      ],
+      "status": "direct"
+    },
+    "未映射": {
+      "tipmix_fuel_type": [],
+      "status": "unmapped"
+    },
+    "非插电式增程型电动": {
+      "tipmix_fuel_type": [
+        "非插电式增程型电动"
+      ],
+      "status": "independent"
+    }
+  },
+  "tipmix_fuel_types_observed": [
+    "双燃料",
+    "增程型电动",
+    "插电式混合动力",
+    "柴油",
+    "汽油",
+    "燃料电池",
+    "纯电动",
+    "非插电式增程型电动",
+    "非插电式混合动力"
+  ],
+  "generated_at": "2026-12-08T10:21:03+08:00"
+}

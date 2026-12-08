@@ -17,6 +17,11 @@ runs/**
 data/**
 !data/**/
 !data/**/README.md
+# Reproducible cross-source match tables are maintained as reviewable derived assets.
+!data/cross_source_matches/
+!data/cross_source_matches/miit_tipmix/
+!data/cross_source_matches/miit_tipmix/*.csv
+!data/cross_source_matches/miit_tipmix/*.json
 
 # Generated reports and screenshots may contain source excerpts or local state.
 reports/**

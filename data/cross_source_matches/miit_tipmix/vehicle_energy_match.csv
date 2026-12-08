@@ -1,0 +1,86 @@
+vehicle_id,vehicle_name,miit_brand,miit_model_name,miit_energy_type,tipmix_expected_fuel_type,energy_mapping_status,match_status,tipmix_cumulative_sales,tipmix_latest_month_sales,tipmix_sales_through_month,exact_candidates,review_candidates
+V00003,启境 GX7,启境,GX7,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00002,启境 GT7,启境,GT7,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00002,启境 GT7,启境,GT7,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00001,享界 V8,享界,V8,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00001,享界 V8,享界,V8,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00063,魏牌 V8X,魏牌,V8X,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00033,猛士 X700,猛士,X700,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00013,岚图 梦想家9,岚图,梦想家9,纯电动,纯电动,direct,review,,,,[],"[""梦想家 / 梦想家9 EV / 纯电动"", ""梦想家 / 梦想家EV / 纯电动""]"
+V00013,岚图 梦想家9,岚图,梦想家9,插电式混合动力,插电式混合动力,direct,review,,,,[],"[""梦想家 / 梦想家9 PHEV / 插电式混合动力"", ""梦想家 / 梦想家PHEV / 插电式混合动力""]"
+V00037,理想 i9,理想,i9,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00030,爱咖 V25,爱咖,V25,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00008,小鹏 G9L,小鹏,G9L,纯电动,纯电动,direct,exact,2150.0,1944.0,2026-10,"[""G9L / G9L EV / 纯电动""]","[""G9 / G9 / 纯电动"", ""G9L / G9L EV / 纯电动""]"
+V00022,方程豹 鲨鱼,方程豹,鲨鱼,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00019,方程豹 钛3,方程豹,钛3,纯电动,纯电动,direct,exact,103432.0,3759.0,2026-10,"[""钛3 / 钛3 / 纯电动""]","[""钛3 / 钛3 / 纯电动""]"
+V00020,方程豹 钛7,方程豹,钛7,插电式混合动力,插电式混合动力,direct,exact,210633.0,10729.0,2026-10,"[""钛7 / 钛7 / 插电式混合动力"", ""钛7 / 钛7 DM / 插电式混合动力"", ""钛7 / 钛7 PHEV / 插电式混合动力""]","[""钛7 / 钛7 / 插电式混合动力"", ""钛7 / 钛7 DM / 插电式混合动力"", ""钛7 / 钛7 PHEV / 插电式混合动力""]"
+V00040,腾势 N8L,腾势,N8L,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00039,腾势 N8,腾势,N8,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00038,腾势 D9,腾势,D9,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00042,腾势 Z9S,腾势,Z9S,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00043,问界 M6,问界,M6,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00047,问界 M8EV,问界,M8EV,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00046,问界 M8,问界,M8,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00023,智界 R7,智界,R7,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00025,智界 V9,智界,V9,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00032,特斯拉 Model Y,特斯拉,Model Y,纯电动,纯电动,direct,exact,2045795.0,7538.0,2026-10,"[""MODEL Y / MODEL Y / 纯电动""]","[""MODEL Y / MODEL Y / 纯电动"", ""MODEL Y L / MODEL Y L / 纯电动""]"
+V00006,小米 澎程N70,小米,澎程N70,插电式增程混合动力,增程型电动,preferred_review,exact,21447.0,14532.0,2026-10,"[""澎程N70 / 澎程N70 / 增程型电动""]","[""澎程N70 / 澎程N70 / 增程型电动""]"
+V00007,小米 澎程N90,小米,澎程N90,插电式增程混合动力,增程型电动,preferred_review,exact,14389.0,9111.0,2026-10,"[""澎程N90 / 澎程N90 / 增程型电动""]","[""澎程N90 / 澎程N90 / 增程型电动""]"
+V00064,魏牌 V9X,魏牌,V9X,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00067,魏牌 高山8,魏牌,高山8,混合动力(HEV),非插电式混合动力,direct,review,,,,[],"[""高山 / 高山HEV / 非插电式混合动力""]"
+V00068,魏牌 高山9,魏牌,高山9,插电式混合动力,插电式混合动力,direct,review,,,,[],"[""高山 / 高山DHT-PHEV / 插电式混合动力""]"
+V00033,猛士 X700,猛士,X700,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00058,零跑 Lafa 5,零跑,Lafa 5,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00059,零跑 Lafa 5 Ultra,零跑,Lafa 5 Ultra,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00060,领克 03,领克,03,汽油,汽油,direct,unmatched,,,,[],[]
+V00031,爱咖 V27,爱咖,V27,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00024,智界 RX,智界,RX,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00062,魏牌 V6X,魏牌,V6X,混合动力(HEV),非插电式混合动力,direct,unmatched,,,,[],[]
+V00063,魏牌 V8X,魏牌,V8X,混合动力(HEV),非插电式混合动力,direct,unmatched,,,,[],[]
+V00066,魏牌 蓝山,魏牌,蓝山,插电式混合动力,插电式混合动力,direct,exact,107117.0,5.0,2026-10,"[""蓝山 / 蓝山DHT-PHEV / 插电式混合动力""]","[""蓝山 / 蓝山DHT-PHEV / 插电式混合动力""]"
+V00036,理想 i6,理想,i6,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00034,理想 L9,理想,L9,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00035,理想 MEGA,理想,MEGA,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00028,极氪 7X,极氪,7X,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00027,极氪 009光辉,极氪,009光辉,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00021,方程豹 钛9,方程豹,钛9,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00049,阿维塔 T09,阿维塔,T09,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00018,捷途 环游者,捷途,环游者,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00063,魏牌 V8X,魏牌,V8X,插电式混合动力,插电式混合动力,direct,exact,3680.0,995.0,2026-10,"[""V8X / V8X PHEV / 插电式混合动力""]","[""V8X / V8X PHEV / 插电式混合动力""]"
+V00064,魏牌 V9X,魏牌,V9X,混合动力(HEV),非插电式混合动力,direct,unmatched,,,,[],[]
+V00010,尚界 Z9,尚界,Z9,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00004,奕境 X9,奕境,X9,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00061,领克 900L,领克,900L,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00048,阿维塔 07L,阿维塔,07L,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00045,问界 M7EV,问界,M7EV,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00044,问界 M7,问界,M7,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00066,魏牌 蓝山,魏牌,蓝山,混合动力(HEV),非插电式混合动力,direct,unmatched,,,,[],[]
+V00052,零跑 B10,零跑,B10,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00026,极氪 001,极氪,001,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00009,小鹏 P7,小鹏,P7,纯电动,纯电动,direct,exact,227715.0,1309.0,2026-10,"[""P7 / P7 / 纯电动""]","[""P7 / P7 / 纯电动"", ""P7+ / P7+ / 纯电动""]"
+V00041,腾势 N9,腾势,N9,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00003,启境 GX7,启境,GX7,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00067,魏牌 高山8,魏牌,高山8,插电式混合动力,插电式混合动力,direct,review,,,,[],"[""高山 / 高山DHT-PHEV / 插电式混合动力""]"
+V00010,尚界 Z9,尚界,Z9,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00014,岚图 泰山X8,岚图,泰山X8,插电式混合动力,插电式混合动力,direct,unmatched,,,,[],[]
+V00012,岚图 梦想家8,岚图,梦想家8,纯电动,纯电动,direct,review,,,,[],"[""梦想家 / 梦想家9 EV / 纯电动"", ""梦想家 / 梦想家EV / 纯电动""]"
+V00012,岚图 梦想家8,岚图,梦想家8,插电式混合动力,插电式混合动力,direct,review,,,,[],"[""梦想家 / 梦想家9 PHEV / 插电式混合动力"", ""梦想家 / 梦想家PHEV / 插电式混合动力""]"
+V00011,岚图 梦想家,岚图,梦想家,纯电动,纯电动,direct,exact,23428.0,516.0,2026-10,"[""梦想家 / 梦想家9 EV / 纯电动"", ""梦想家 / 梦想家EV / 纯电动""]","[""梦想家 / 梦想家9 EV / 纯电动"", ""梦想家 / 梦想家EV / 纯电动""]"
+V00015,岚图 追光,岚图,追光,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00051,零跑 A10,零跑,A10,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00053,零跑 C11L,零跑,C11L,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00053,零跑 C11L,零跑,C11L,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00054,零跑 C19,零跑,C19,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00054,零跑 C19,零跑,C19,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00057,零跑 DX,零跑,DX,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00057,零跑 DX,零跑,DX,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00055,零跑 D19,零跑,D19,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00056,零跑 D99,零跑,D99,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00055,零跑 D19,零跑,D19,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00056,零跑 D99,零跑,D99,插电式增程混合动力,增程型电动,preferred_review,unmatched,,,,[],[]
+V00050,零跑 A05,零跑,A05,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00029,极氪 8X,极氪,8X,纯电动,纯电动,direct,unmatched,,,,[],[]
+V00049,阿维塔 T09,阿维塔,T09,纯电动,纯电动,direct,unmatched,,,,[],[]
+V01100,捷途 山海L7 PLUS C-DM,捷途,山海L7 PLUS C-DM,插电式混合动力,插电式混合动力,direct,review,,,,[],"[""山海L7 / 山海L7 / 插电式混合动力"", ""山海L7 / 山海L7 PLUS / 插电式混合动力""]"
+V00017,捷途 旅行者7 C-DM,捷途,旅行者7 C-DM,插电式混合动力,插电式混合动力,direct,exact,739.0,707.0,2026-10,"[""旅行者 / 旅行者7 C-DM / 插电式混合动力""]","[""旅行者 / 山海T2 / 插电式混合动力"", ""旅行者 / 旅行者 C-DM / 插电式混合动力"", ""旅行者 / 旅行者7 C-DM / 插电式混合动力""]"
+V00005,小米 SU7 Ultra,小米,SU7 Ultra,纯电动,纯电动,direct,exact,12985.0,65.0,2026-10,"[""小米SU7 / SU7 Ultra / 纯电动""]","[""小米SU7 / SU7 Ultra / 纯电动""]"
